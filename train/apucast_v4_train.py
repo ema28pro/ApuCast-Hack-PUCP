@@ -545,7 +545,8 @@ def main() -> None:
     parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
     parser.add_argument("--epochs", type=int, default=28)
     parser.add_argument("--patience", type=int, default=6)
-    parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--backtest-seeds", type=int, default=1, help="Semillas en backtest (1 = iteración rápida)")
+    parser.add_argument("--final-seeds", type=int, default=3, help="Semillas en train_full para submission final")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--fast-cpu", action="store_true")
@@ -556,7 +557,8 @@ def main() -> None:
     print(f"Dispositivo: {device} | fast_cpu={fast_cpu} | familias={args.families}", flush=True)
 
     data = load_dataset(args.data_dir)
-    seeds = tuple(range(args.seeds))
+    bt_seeds = tuple(range(args.backtest_seeds))
+    final_seeds = tuple(range(args.final_seeds))
     families = tuple(args.families)
 
     weights_per_var = {v: [1.0 / len(families)] * len(families) for v in VARS}
@@ -565,7 +567,7 @@ def main() -> None:
         bt = run_backtest(
             data=data,
             families=families,
-            seeds=seeds,
+            seeds=bt_seeds,
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,
@@ -587,7 +589,7 @@ def main() -> None:
         train_full_and_submit(
             data=data,
             families=families,
-            seeds=seeds,
+            seeds=final_seeds,
             epochs_per_family=epochs_per_family,
             batch_size=args.batch_size,
             lr=args.lr,
