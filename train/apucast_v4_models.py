@@ -33,7 +33,9 @@ LAG_M1_IDX = LAGS.index(-1)
 LAG_P1_IDX = LAGS.index(1)
 
 DYN_CH = 21  # Canales de compute_dynamic_physics_maps
-CTX_CH = DYN_CH + 12 + 4  # 21 dinámicos + 12 topografía + 4 armónicos diurnos = 37
+HOUR_CH = 13  # 4 armónicos diurnos + 1 flag is_00utc (WRF restart) + 8 embedding horario
+CTX_CH = DYN_CH + 12 + HOUR_CH  # 21 dinámicos + 12 topografía + 13 temporales = 46
+TAB_CH = DYN_CH + 12 + 5  # Para LightGBM: 21 dinámicos + 12 topo + 4 armónicos + 1 is_00utc = 38
 
 
 # ---------------------------------------------------------------------------
@@ -104,8 +106,9 @@ class ModelEMA:
 def _hour_harmonics(h: torch.Tensor, H: int, W: int) -> torch.Tensor:
     ang1 = 2.0 * math.pi * h / 24.0
     ang2 = 4.0 * math.pi * h / 24.0
-    hh = torch.stack([torch.sin(ang1), torch.cos(ang1), torch.sin(ang2), torch.cos(ang2)], dim=1)
-    return hh[:, :, None, None].expand(-1, 4, H, W)
+    is_00 = (h == 0).to(ang1.dtype)
+    hh = torch.stack([torch.sin(ang1), torch.cos(ang1), torch.sin(ang2), torch.cos(ang2), is_00], dim=1)
+    return hh[:, :, None, None].expand(-1, 5, H, W)
 
 
 class SEBlock(nn.Module):
@@ -276,6 +279,14 @@ class BaseApuCastV4(nn.Module):
         self.register_buffer("clim", clim.float())
         self.register_buffer("anom_sd", anom_sd.float())
         self.alpha_logit = nn.Parameter(torch.zeros(1, 1, 1, 4))
+        # Embedding horario aprendido (captura la discontinuidad del restart WRF a las 00 UTC)
+        self.hour_emb = nn.Embedding(24, 8)
+        nn.init.normal_(self.hour_emb.weight, std=0.02)
+
+    def _hour_map(self, h_idx: torch.Tensor, H: int, W: int) -> torch.Tensor:
+        hh = _hour_harmonics(h_idx.float(), H, W)  # (B, 5, H, W) con is_00utc
+        emb = self.hour_emb(h_idx)[:, :, None, None].expand(-1, 8, H, W)
+        return torch.cat([hh, emb], dim=1)  # (B, 13, H, W)
 
     def _build_fine_context(self, x_raw: torch.Tensor, h_idx: torch.Tensor):
         B = x_raw.shape[0]
@@ -283,8 +294,8 @@ class BaseApuCastV4(nn.Module):
             x_raw, self.grid, self.dz_dx_u, self.dz_dy_u, self.mu_x, self.sd_x
         )  # (B, 21, 70, 35)
         topo = self.topo.unsqueeze(0).expand(B, -1, -1, -1)
-        hh = _hour_harmonics(h_idx.float(), 70, 35)
-        return gfs_t, torch.cat([dyn, topo, hh], dim=1)  # (B, 37, 70, 35)
+        hm = self._hour_map(h_idx, 70, 35)  # (B, 13, 70, 35)
+        return gfs_t, torch.cat([dyn, topo, hm], dim=1)  # (B, 46, 70, 35)
 
     def _hybrid_base(self, gfs_t: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
         alpha = torch.sigmoid(self.alpha_logit)
@@ -299,7 +310,7 @@ class ResUNetSE(BaseApuCastV4):
     def __init__(self, *args, base_ch: int = 44, dropout: float = 0.08, **kwargs):
         super().__init__(*args, **kwargs)
         c1, c2, c3 = base_ch, base_ch * 2, base_ch * 3
-        coarse_in = self.n_lags * 4 + 4
+        coarse_in = self.n_lags * 4 + 5
 
         self.coarse_enc = nn.Sequential(
             EDSRBlock(coarse_in, c1, dropout=dropout),
@@ -378,7 +389,7 @@ class FNOBlock2D(nn.Module):
 class FNO2DResNet(BaseApuCastV4):
     def __init__(self, *args, width: int = 48, n_blocks: int = 4, dropout: float = 0.08, **kwargs):
         super().__init__(*args, **kwargs)
-        coarse_in = self.n_lags * 4 + 4
+        coarse_in = self.n_lags * 4 + 5
         self.coarse_enc = nn.Sequential(
             nn.Conv2d(coarse_in, width, 3, padding=1),
             nn.GELU(),
@@ -422,8 +433,8 @@ class FNO2DResNet(BaseApuCastV4):
 class TemporalConvGRUNet(BaseApuCastV4):
     def __init__(self, *args, hid_ch: int = 36, dec_ch: int = 56, dropout: float = 0.08, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fwd_cell = ConvGRUCell(4 + 4, hid_ch)
-        self.bwd_cell = ConvGRUCell(4 + 4, hid_ch)
+        self.fwd_cell = ConvGRUCell(4 + 5, hid_ch)
+        self.bwd_cell = ConvGRUCell(4 + 5, hid_ch)
         self.static_emb = nn.Parameter(torch.zeros(1, 8, 70, 35))
 
         in_dec = hid_ch * 2 + CTX_CH + 8
@@ -512,7 +523,8 @@ class SynopticPixelRidge:
         pcs = ((flat - self.pca_mean) @ self.pca_comp).astype(np.float32)
         ang1 = 2.0 * np.pi * hours / 24.0
         ang2 = 4.0 * np.pi * hours / 24.0
-        hh = np.column_stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2)]).astype(np.float32)
+        is_00 = (hours == 0).astype(np.float32)
+        hh = np.column_stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2), is_00]).astype(np.float32)
         return np.concatenate([pcs, hh], axis=1)
 
     def fit(self, W: np.ndarray, Y: np.ndarray, hours: np.ndarray, grid_np: np.ndarray, clim: np.ndarray) -> "SynopticPixelRidge":
@@ -619,8 +631,9 @@ class PixelLightGBM:
         topo_flat = np.broadcast_to(topo_np.transpose(1, 2, 0).reshape(1, 2450, 12), (B, 2450, 12))
         ang1 = 2.0 * np.pi * h_batch / 24.0
         ang2 = 4.0 * np.pi * h_batch / 24.0
-        hh = np.stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2)], axis=1).astype(np.float32)
-        hh_b = np.broadcast_to(hh[:, None, :], (B, 2450, 4))
+        is_00 = (h_batch == 0).astype(np.float32)
+        hh = np.stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2), is_00], axis=1).astype(np.float32)
+        hh_b = np.broadcast_to(hh[:, None, :], (B, 2450, 5))
         return np.concatenate([dyn_np, topo_flat, hh_b], axis=-1).astype(np.float32)
 
     def fit(
@@ -658,7 +671,7 @@ class PixelLightGBM:
             )
             anom = (Y[s:e] - self.clim[hours[s:e]]).reshape(e - s, 2450, 4)
             pix_idx = rng.choice(2450, size=pixels_per_hour, replace=False) if pixels_per_hour < 2450 else np.arange(2450)
-            X_parts.append(feats[:, pix_idx, :].reshape(-1, CTX_CH))
+            X_parts.append(feats[:, pix_idx, :].reshape(-1, TAB_CH))
             Y_parts.append(anom[:, pix_idx, :].reshape(-1, 4))
             if sample_weights is not None:
                 wb = np.repeat(sample_weights[s:e], len(pix_idx))
@@ -710,7 +723,7 @@ class PixelLightGBM:
             feats = self._extract_batch_features(
                 W[s:e], hours[s:e], grid_t, topo_np, dz_dx_t, dz_dy_t, mu_t, sd_t
             )
-            flat = feats.reshape(-1, CTX_CH)
+            flat = feats.reshape(-1, TAB_CH)
             for v_idx, v_name in enumerate(VARS):
                 out[s:e, :, v_idx] = self.models[v_name].predict(flat).reshape(e - s, 2450)
         return out.reshape(N, 70, 35, 4) + self.clim[hours]
