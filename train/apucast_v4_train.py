@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import gc
 import glob
 import hashlib
 import json
@@ -361,6 +362,11 @@ def train_single_model(
     else:
         model.load_state_dict(ema.ema.state_dict())
 
+    del ema, optimizer, scaler, criterion, buffers, best_state
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+
     elapsed = time.perf_counter() - t0
     info = {
         "family": family,
@@ -415,6 +421,10 @@ def finetune_00utc_specialist(
             scaler.step(optimizer)
             scaler.update()
     spec.eval()
+    del optimizer, scaler, criterion, buffers
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
     return spec
 
 
@@ -565,15 +575,20 @@ def run_backtest(
                 )
                 best_epochs_per_fam[fam].append(info["best_epoch"])
                 if fam == "resunet":
-                    trained_resunet = model
                     p_cal_seeds.append(predict_multistep_tta(model, data["Wtr"], hours, times, cal_idx, device))
                     p_eval_seeds.append(predict_multistep_tta(model, data["Wtr"], hours, times, eval_idx, device))
+                    trained_resunet = model.cpu()
                 elif fam == "wind_spec":
                     p_cal_seeds.append(predict_model(model, data["Wtr"][cal_idx], hours[cal_idx], device))
                     p_eval_seeds.append(predict_model(model, data["Wtr"][eval_idx], hours[eval_idx], device))
+                    del model
                 else:
                     p_cal_seeds.append(clip_physical(predict_model(model, data["Wtr"][cal_idx], hours[cal_idx], device)))
                     p_eval_seeds.append(clip_physical(predict_model(model, data["Wtr"][eval_idx], hours[eval_idx], device)))
+                    del model
+                gc.collect()
+                if device.type == "cuda":
+                    torch.cuda.empty_cache()
                 print(f"  [{fam} s{seed}] val={info['best_val_score']:.4f} ep={info['best_epoch']} ({info['seconds']}s)", flush=True)
 
             p_cal = np.mean(p_cal_seeds, axis=0).astype(np.float32)
@@ -593,8 +608,13 @@ def run_backtest(
         # Especialistas dedicados a 00 UTC
         t00 = time.perf_counter()
         spec00_net = finetune_00utc_specialist(trained_resunet, data, trn_idx, device, epochs=12, lr=2.5e-4)
+        del trained_resunet
         p_cal_00_res = clip_physical(predict_model(spec00_net, data["Wtr"][cal_idx], hours[cal_idx], device))
         p_eval_00_res = clip_physical(predict_model(spec00_net, data["Wtr"][eval_idx], hours[eval_idx], device))
+        del spec00_net
+        gc.collect()
+        if device.type == "cuda":
+            torch.cuda.empty_cache()
 
         idx00_trn = trn_idx[hours[trn_idx] == 0]
         clim_trn = compute_climatology(data["Ytr"][trn_idx], times[trn_idx])
@@ -809,10 +829,15 @@ def train_full_and_submit(
                 ckpt00 = output_dir / f"resunet_00utc_seed{seed}.pt"
                 torch.save(spec00.state_dict(), ckpt00)
                 resunet_00_preds.append(clip_physical(predict_model(spec00, data["Wte"], data["hte"], device)))
+                del spec00
             elif fam == "wind_spec":
                 seed_preds.append(predict_model(model, data["Wte"], data["hte"], device))
             else:
                 seed_preds.append(clip_physical(predict_model(model, data["Wte"], data["hte"], device)))
+            del model
+            gc.collect()
+            if device.type == "cuda":
+                torch.cuda.empty_cache()
 
         arr = np.mean(seed_preds, axis=0).astype(np.float32)
         fam_test_preds[fam] = arr if fam == "wind_spec" else clip_physical(arr)
