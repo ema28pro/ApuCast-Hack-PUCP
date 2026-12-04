@@ -1,10 +1,11 @@
-"""ApuCast v4.1: Entrenamiento reproducible, backtest cronológico, EarlyStopping y 4 familias.
+"""ApuCast v4.2: Entrenamiento reproducible, backtest cronológico y ensamble de 5 familias.
 
 Familias:
-  - resunet : ResUNetSE (EDSR sin GroupNorm + FiLM espacial + cabezas duales)
+  - resunet : ResUNetSE + Bottleneck Multi-Head Self-Attention (EDSR + SpatialFiLM)
   - fno     : FNO2DResNet (Fourier Neural Operator 32-bit + ConvNeXt sin Norm + FiLM)
-  - convgru : TemporalConvGRUNet (Bidirectional ConvGRU + Dilated EDSR + FiLM)
-  - ridge   : SynopticPixelRidge (modelo cerrado por píxel con PCA sinóptico, ~4s)
+  - convgru : TemporalConvGRUNet (Bidirectional ConvGRU 12 lags + Dilated EDSR + FiLM)
+  - lgbm    : PixelLightGBM (GBDT no-lineal por variable sobre 37 features físicos)
+  - ridge   : SynopticPixelRidge (transferencia lineal por píxel con PCA sinóptico)
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import argparse
 import glob
 import hashlib
+import importlib.util
 import json
 import time
 from pathlib import Path
@@ -28,11 +30,11 @@ from apucast_v4_features import (
     compute_climatology,
     extract_hours,
 )
-from apucast_v4_models import ModelEMA, SkillScoreLoss, SynopticPixelRidge, create_model
+from apucast_v4_models import ModelEMA, PixelLightGBM, SkillScoreLoss, SynopticPixelRidge, create_model
 
-FAMILIES = ("resunet", "fno", "convgru", "ridge")
+HAS_LGBM = importlib.util.find_spec("lightgbm") is not None
+FAMILIES = ("resunet", "fno", "convgru", "lgbm", "ridge") if HAS_LGBM else ("resunet", "fno", "convgru", "ridge")
 
-# Mismos 3 cortes cronológicos que origin/production/train/backtest_mezcla.py
 CUTS = (
     ("2024050900", "2024051600", "2024060100"),
     ("2024052500", "2024060100", "2024061600"),
@@ -111,6 +113,14 @@ def compute_buffers(data: dict, trn_idx: np.ndarray, device: torch.device) -> di
     }
 
 
+def make_recency_weights(n: int, lo: float = 0.75, hi: float = 1.35) -> np.ndarray:
+    """Rampa suave de recencia temporal (prioriza meses recientes cercanos al invierno jul-ago)."""
+    if n <= 1:
+        return np.ones(n, dtype=np.float32)
+    w = np.linspace(lo, hi, n, dtype=np.float32)
+    return w / float(w.mean())
+
+
 def evaluate_skill(pred: np.ndarray, true: np.ndarray, denom: np.ndarray) -> dict:
     rmse = np.sqrt(np.mean((pred.astype(np.float64) - true.astype(np.float64)) ** 2, axis=(0, 1, 2)))
     ratios = rmse / denom
@@ -157,7 +167,7 @@ def train_single_model(
     batch_size: int,
     lr: float,
     weight_decay: float,
-    grad_weight: float,
+    wind_speed_weight: float,
     patience: int,
     device: torch.device,
     fast_cpu: bool = False,
@@ -170,7 +180,10 @@ def train_single_model(
     buffers = compute_buffers(data, trn_idx, device)
     model = create_model(family, buffers, fast_cpu=fast_cpu).to(device)
     ema = ModelEMA(model, decay=0.985 if len(trn_idx) > 500 else 0.95)
-    criterion = SkillScoreLoss(buffers["clim_rmse_trn"], grad_weight=grad_weight).to(device)
+    criterion = SkillScoreLoss(buffers["clim_rmse_trn"], wind_speed_weight=wind_speed_weight).to(device)
+
+    # Pesos suaves de recencia indexados por posición dentro de trn_idx (ya ordenado cronológicamente)
+    rec_w = make_recency_weights(len(trn_idx), lo=0.75, hi=1.35)
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     steps_per_epoch = max(1, (len(trn_idx) + batch_size - 1) // batch_size)
@@ -205,20 +218,22 @@ def train_single_model(
     else:
         denom_val = None
 
-    order = trn_idx.copy()
+    pos_order = np.arange(len(trn_idx))
     for ep in range(1, epochs + 1):
         model.train()
-        rng.shuffle(order)
-        for s in range(0, len(order), batch_size):
-            b = order[s : s + batch_size]
+        rng.shuffle(pos_order)
+        for s in range(0, len(pos_order), batch_size):
+            p_b = pos_order[s : s + batch_size]
+            b = trn_idx[p_b]
             xb = torch.from_numpy(data["Wtr"][b]).to(device, non_blocking=True)
             hb = torch.from_numpy(data["htr"][b]).to(device, non_blocking=True)
             yb = torch.from_numpy(data["Ytr"][b]).to(device, non_blocking=True)
+            wb = torch.from_numpy(rec_w[p_b]).to(device, non_blocking=True)
 
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
                 pred = model(xb, hb)
-                loss = criterion(pred, yb)
+                loss = criterion(pred, yb, sample_weights=wb)
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -259,17 +274,25 @@ def train_single_model(
 
 
 def fit_simplex_weights(pred_list: list[np.ndarray], target: np.ndarray, l2_reg: float = 1e-3) -> dict[str, list[float]]:
-    """Ajusta pesos no negativos que suman 1 por cada variable (RH, T, U, V)."""
+    """Ajusta pesos exactos no negativos que suman 1 por cada variable (RH, T, U, V).
+
+    FIX v4.2: centra y escala P y y antes del QP para que T (en Kelvin ~285 K)
+    y RH (~60 %) tengan el mismo condicionamiento numérico que U y V.
+    """
     m = len(pred_list)
     weights_per_var: dict[str, list[float]] = {}
     for v_idx, v_name in enumerate(VARS):
-        P = np.stack([p[..., v_idx].reshape(-1).astype(np.float64) for p in pred_list], axis=1)
-        y = target[..., v_idx].reshape(-1).astype(np.float64)
+        y_raw = target[..., v_idx].reshape(-1).astype(np.float64)
+        y_mu = float(y_raw.mean())
+        y_sd = float(max(y_raw.std(), 1e-4))
+        y = (y_raw - y_mu) / y_sd
+        P = np.stack([(p[..., v_idx].reshape(-1).astype(np.float64) - y_mu) / y_sd for p in pred_list], axis=1)
+
         w = np.full(m, 1.0 / m, dtype=np.float64)
         PtP = (P.T @ P) / len(y) + l2_reg * np.eye(m)
         Pty = (P.T @ y) / len(y)
         step = 1.0 / (np.linalg.norm(PtP, ord=2) + 1e-8)
-        for _ in range(400):
+        for _ in range(1000):
             w = w - step * (PtP @ w - Pty)
             u = np.sort(w)[::-1]
             cssv = np.cumsum(u) - 1.0
@@ -312,7 +335,7 @@ def run_backtest(
 
     all_cal_preds: dict[str, list[np.ndarray]] = {f: [] for f in families}
     all_cal_truth: list[np.ndarray] = []
-    best_epochs_per_fam: dict[str, list[int]] = {f: [] for f in families if f != "ridge"}
+    best_epochs_per_fam: dict[str, list[int]] = {f: [] for f in families if f not in ("ridge", "lgbm")}
     cut_reports = []
 
     for cut_idx, (cal_start, eval_start, eval_end) in enumerate(CUTS):
@@ -331,7 +354,7 @@ def run_backtest(
             if fam == "ridge":
                 t0 = time.perf_counter()
                 clim_trn = compute_climatology(data["Ytr"][trn_idx], times[trn_idx])
-                ridge = SynopticPixelRidge(n_pca=20, alpha_frac=0.08).fit(
+                ridge = SynopticPixelRidge(n_pca=24, alpha_frac=0.08).fit(
                     data["Wtr"][trn_idx], data["Ytr"][trn_idx], hours[trn_idx], data["grid"], clim_trn
                 )
                 p_cal = clip_physical(ridge.predict(data["Wtr"][cal_idx], hours[cal_idx], data["grid"]))
@@ -342,6 +365,39 @@ def run_backtest(
                 all_cal_preds[fam].append(p_cal)
                 fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
                 print(f"  -> ridge eval proxy: {fam_metrics[fam]['score']:.4f} ({dt:.1f}s) | {fam_metrics[fam]['skill_per_var']}", flush=True)
+                continue
+
+            if fam == "lgbm":
+                t0 = time.perf_counter()
+                clim_trn = compute_climatology(data["Ytr"][trn_idx], times[trn_idx])
+                rec_w = make_recency_weights(len(trn_idx), lo=0.75, hi=1.35)
+                lgbm = PixelLightGBM(
+                    max_rows=100_000 if fast_cpu else 240_000,
+                    n_estimators=200 if fast_cpu else 450,
+                    num_leaves=31 if fast_cpu else 63,
+                ).fit(
+                    data["Wtr"][trn_idx],
+                    data["Ytr"][trn_idx],
+                    hours[trn_idx],
+                    data["grid"],
+                    data["topo"],
+                    data["dz_dx_u"],
+                    data["dz_dy_u"],
+                    clim_trn,
+                    sample_weights=rec_w,
+                )
+                p_cal = clip_physical(
+                    lgbm.predict(data["Wtr"][cal_idx], hours[cal_idx], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"])
+                )
+                p_eval = clip_physical(
+                    lgbm.predict(data["Wtr"][eval_idx], hours[eval_idx], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"])
+                )
+                dt = time.perf_counter() - t0
+                fam_cal_preds[fam] = p_cal
+                fam_eval_preds[fam] = p_eval
+                all_cal_preds[fam].append(p_cal)
+                fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
+                print(f"  -> lgbm eval proxy: {fam_metrics[fam]['score']:.4f} ({dt:.1f}s) | {fam_metrics[fam]['skill_per_var']}", flush=True)
                 continue
 
             p_cal_seeds, p_eval_seeds = [], []
@@ -356,7 +412,7 @@ def run_backtest(
                     batch_size=batch_size,
                     lr=lr,
                     weight_decay=2e-4,
-                    grad_weight=0.0,
+                    wind_speed_weight=0.06,
                     patience=patience,
                     device=device,
                     fast_cpu=fast_cpu,
@@ -400,14 +456,13 @@ def run_backtest(
     else:
         global_weights = {v: [1.0 / len(families)] * len(families) for v in VARS}
 
-    # Épocas óptimas automáticas por familia para reentrenar en 100% sin sobreajustar
     optimal_epochs = {
         f: max(6, int(round(float(np.median(eps)) * 1.15))) if eps else epochs
         for f, eps in best_epochs_per_fam.items()
     }
     mean_scores = {f: float(np.mean([c["familias"][f]["score"] for c in cut_reports])) for f in families} if cut_reports else {}
     summary = {
-        "version": "v4.1",
+        "version": "v4.2",
         "families": list(families),
         "seeds": list(seeds),
         "epochs_max": epochs,
@@ -457,13 +512,12 @@ def train_full_and_submit(
         if fam == "ridge":
             t0 = time.perf_counter()
             clim_all = compute_climatology(data["Ytr"], data["ttr"])
-            ridge = SynopticPixelRidge(n_pca=20, alpha_frac=0.08).fit(
+            ridge = SynopticPixelRidge(n_pca=24, alpha_frac=0.08).fit(
                 data["Wtr"], data["Ytr"], data["htr"], data["grid"], clim_all
             )
             ridge_path = output_dir / "ridge_full.npz"
             ridge.save(ridge_path)
-            p_te = clip_physical(ridge.predict(data["Wte"], data["hte"], data["grid"]))
-            fam_test_preds.append(p_te)
+            fam_test_preds.append(clip_physical(ridge.predict(data["Wte"], data["hte"], data["grid"])))
             dt = round(time.perf_counter() - t0, 2)
             manifest_models.append({
                 "family": "ridge",
@@ -472,6 +526,40 @@ def train_full_and_submit(
                 "seconds": dt,
             })
             print(f"  [FULL ridge] guardado en {ridge_path.name} ({round(ridge_path.stat().st_size / 1e6, 2)} MB, {dt}s)", flush=True)
+            continue
+
+        if fam == "lgbm":
+            t0 = time.perf_counter()
+            clim_all = compute_climatology(data["Ytr"], data["ttr"])
+            rec_w = make_recency_weights(len(data["Xtr"]), lo=0.75, hi=1.35)
+            lgbm = PixelLightGBM(
+                max_rows=100_000 if fast_cpu else 300_000,
+                n_estimators=200 if fast_cpu else 550,
+                num_leaves=31 if fast_cpu else 63,
+            ).fit(
+                data["Wtr"],
+                data["Ytr"],
+                data["htr"],
+                data["grid"],
+                data["topo"],
+                data["dz_dx_u"],
+                data["dz_dy_u"],
+                clim_all,
+                sample_weights=rec_w,
+            )
+            lgbm_path = output_dir / "lgbm_full.joblib"
+            lgbm.save(lgbm_path)
+            fam_test_preds.append(
+                clip_physical(lgbm.predict(data["Wte"], data["hte"], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"]))
+            )
+            dt = round(time.perf_counter() - t0, 2)
+            manifest_models.append({
+                "family": "lgbm",
+                "checkpoint": lgbm_path.name,
+                "size_mb": round(lgbm_path.stat().st_size / 1e6, 2),
+                "seconds": dt,
+            })
+            print(f"  [FULL lgbm] guardado en {lgbm_path.name} ({round(lgbm_path.stat().st_size / 1e6, 2)} MB, {dt}s)", flush=True)
             continue
 
         ep_fam = epochs_per_family[fam] if isinstance(epochs_per_family, dict) else int(epochs_per_family)
@@ -487,7 +575,7 @@ def train_full_and_submit(
                 batch_size=batch_size,
                 lr=lr,
                 weight_decay=2e-4,
-                grad_weight=0.0,
+                wind_speed_weight=0.06,
                 patience=0,
                 device=device,
                 fast_cpu=fast_cpu,
@@ -520,7 +608,7 @@ def train_full_and_submit(
     sha256 = hashlib.sha256(submission_path.read_bytes()).hexdigest()
 
     manifest = {
-        "version": "v4.1-multifamily",
+        "version": "v4.2-multifamily",
         "families": list(families),
         "seeds": list(seeds),
         "epochs_per_family": epochs_per_family,
@@ -537,16 +625,16 @@ def train_full_and_submit(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ApuCast v4.1 Multi-Family Downscaling Pipeline")
+    parser = argparse.ArgumentParser(description="ApuCast v4.2 Multi-Family Downscaling Pipeline")
     parser.add_argument("--mode", choices=("validate", "train_full", "all"), default="all")
     parser.add_argument("--data-dir", type=Path, default=None)
     parser.add_argument("--output", type=Path, default=Path("models/v4"))
     parser.add_argument("--submission", type=Path, default=Path("submission_v4.csv"))
-    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
+    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=("resunet", "fno", "convgru", "lgbm", "ridge"))
     parser.add_argument("--epochs", type=int, default=28)
     parser.add_argument("--patience", type=int, default=6)
-    parser.add_argument("--backtest-seeds", type=int, default=1, help="Semillas en backtest (1 = iteración rápida)")
-    parser.add_argument("--final-seeds", type=int, default=3, help="Semillas en train_full para submission final")
+    parser.add_argument("--backtest-seeds", type=int, default=1)
+    parser.add_argument("--final-seeds", type=int, default=3)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--lr", type=float, default=1.5e-3)
     parser.add_argument("--fast-cpu", action="store_true")
@@ -578,7 +666,7 @@ def main() -> None:
         )
         weights_per_var = bt["global_weights"]
         epochs_per_family = bt["optimal_epochs_per_family"]
-        print("\n=== Resumen Backtest v4.1 ===")
+        print("\n=== Resumen Backtest v4.2 ===")
         print("Media por familia :", bt["mean_proxy_score_per_family"])
         print("Media mezcla unif.:", bt["mean_proxy_uniform"])
         print("Media mezcla cal. :", bt["mean_proxy_calibrated"])
