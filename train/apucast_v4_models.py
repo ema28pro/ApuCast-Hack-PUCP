@@ -1,12 +1,13 @@
-"""ApuCast v4.2: Cinco familias diversas (ResUNetAttn + FNO32 + ConvGRU + PixelLightGBM + SynopticPixelRidge).
+"""ApuCast v4.3: Familias especializadas + Dinámica de fluidos + TTA multi-paso + Especialista Viento.
 
-Novedades v4.2:
-  - ResUNetAttn: agrega Multi-Head Self-Attention 2D en el bottleneck (18x9 = 162 tokens,
-    truco ganador de ClimSim) para conectar directamente la costa del Pacífico con las cumbres.
-  - SkillScoreLoss con soporte de sample_weights temporales (adaptación a invierno jul-ago)
-    + término auxiliar vectorial de velocidad de viento |V| para evitar aplanamiento de ráfagas.
-  - PixelLightGBM (5.ª familia no-neuronal): GBDT por variable sobre 30 features físicos
-    y topográficos (diversidad no lineal complementaria a las redes y a Ridge).
+Familias:
+  1. resunet   : ResUNetSE + BottleneckSelfAttention2D + predicción multi-paso [t-1, t, t+1]
+                 (3x supervisión temporal + Temporal TTA en inferencia).
+  2. fno       : FNO2DResNet (Fourier 32-bit + ConvNeXt sin Norm + dinámica de fluidos).
+  3. convgru   : TemporalConvGRUNet (Bidirectional ConvGRU 12 lags + Dilated EDSR).
+  4. wind_spec : WindSpecialistNet (ResUNet+Attn dedicado 100 % a U y V sin conflicto de gradientes).
+  5. ridge     : SynopticPixelRidge (transferencia lineal cerrada por píxel + PCA sinóptico).
+  + Especialista 00 UTC: fine-tuning dedicado de resunet + ridge exclusivos para h == 0 (WRF restart).
 """
 
 from __future__ import annotations
@@ -21,9 +22,7 @@ import torch.nn.functional as F
 from apucast_v4_features import (
     CENTER_IDX,
     LAGS,
-    VARS,
     compute_dynamic_physics_maps,
-    interpolate_gfs_to_wrf,
 )
 
 LAG_M24_IDX = LAGS.index(-24)
@@ -32,20 +31,17 @@ LAG_P3_IDX = LAGS.index(3)
 LAG_M1_IDX = LAGS.index(-1)
 LAG_P1_IDX = LAGS.index(1)
 
-DYN_CH = 21  # Canales de compute_dynamic_physics_maps
-HOUR_CH = 13  # 4 armónicos diurnos + 1 flag is_00utc (WRF restart) + 8 embedding horario
-CTX_CH = DYN_CH + 12 + HOUR_CH  # 21 dinámicos + 12 topografía + 13 temporales = 46
-TAB_CH = DYN_CH + 12 + 5  # Para LightGBM: 21 dinámicos + 12 topo + 4 armónicos + 1 is_00utc = 38
+DYN_CH = 27   # 21 físicos 24h + 6 dinámica de fluidos sinóptica
+HOUR_CH = 13  # 4 armónicos + 1 is_00utc + 8 embedding horario
+CTX_CH = DYN_CH + 12 + HOUR_CH  # 52 canales en 70x35
+SYN_CH = 6    # canales de dinámica de fluidos en 17x13
 
 
 # ---------------------------------------------------------------------------
-# Pérdida alineada directamente con Kaggle + auxiliar vectorial viento + recency
+# Pérdidas alineadas con Kaggle (4 vars y especialista Viento U,V) + EMA
 # ---------------------------------------------------------------------------
 
 class SkillScoreLoss(nn.Module):
-    """Optimiza mean_v(RMSE_v / clim_rmse_v) ponderado opcionalmente por recencia temporal
-    + pérdida auxiliar sobre la magnitud del viento |V| = sqrt(U^2 + V^2)."""
-
     def __init__(self, clim_rmse: torch.Tensor, wind_speed_weight: float = 0.06, eps: float = 1e-6):
         super().__init__()
         self.register_buffer("clim_rmse", clim_rmse.float().view(4))
@@ -58,7 +54,7 @@ class SkillScoreLoss(nn.Module):
         target: torch.Tensor,
         sample_weights: torch.Tensor | None = None,
     ) -> torch.Tensor:
-        diff = pred.float() - target.float()  # (B, 70, 35, 4)
+        diff = pred.float() - target.float()
         sq = diff * diff
         if sample_weights is not None:
             w = sample_weights.float().view(-1, 1, 1, 1)
@@ -66,19 +62,49 @@ class SkillScoreLoss(nn.Module):
             mse_var = (sq * w).mean(dim=(0, 1, 2))
         else:
             mse_var = sq.mean(dim=(0, 1, 2))
-        rmse_var = torch.sqrt(mse_var + self.eps)
-        loss = (rmse_var / self.clim_rmse).mean()
+        loss = (torch.sqrt(mse_var + self.eps) / self.clim_rmse).mean()
 
         if self.wind_speed_weight > 0.0:
             ws_p = torch.sqrt(pred[..., 2].float() ** 2 + pred[..., 3].float() ** 2 + 1e-4)
             ws_t = torch.sqrt(target[..., 2].float() ** 2 + target[..., 3].float() ** 2 + 1e-4)
             ws_sq = (ws_p - ws_t) ** 2
-            if sample_weights is not None:
-                ws_mse = (ws_sq * sample_weights.float().view(-1, 1, 1)).mean()
-            else:
-                ws_mse = ws_sq.mean()
+            ws_mse = (ws_sq * sample_weights.float().view(-1, 1, 1)).mean() if sample_weights is not None else ws_sq.mean()
             ws_denom = 0.5 * (self.clim_rmse[2] + self.clim_rmse[3])
             loss = loss + self.wind_speed_weight * (torch.sqrt(ws_mse + self.eps) / ws_denom)
+        return loss
+
+
+class WindSkillLoss(nn.Module):
+    """Pérdida dedicada 100 % a las componentes de viento (U, V) + magnitud |V|."""
+
+    def __init__(self, clim_rmse: torch.Tensor, wind_speed_weight: float = 0.10, eps: float = 1e-6):
+        super().__init__()
+        self.register_buffer("clim_uv", clim_rmse.float().view(4)[2:4])
+        self.wind_speed_weight = wind_speed_weight
+        self.eps = eps
+
+    def forward(
+        self,
+        pred_uv: torch.Tensor,
+        target_uv: torch.Tensor,
+        sample_weights: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        diff = pred_uv.float() - target_uv.float()
+        sq = diff * diff
+        if sample_weights is not None:
+            w = sample_weights.float().view(-1, 1, 1, 1)
+            w = w / (w.mean() + 1e-8)
+            mse_uv = (sq * w).mean(dim=(0, 1, 2))
+        else:
+            mse_uv = sq.mean(dim=(0, 1, 2))
+        loss = (torch.sqrt(mse_uv + self.eps) / self.clim_uv).mean()
+
+        if self.wind_speed_weight > 0.0:
+            ws_p = torch.sqrt(pred_uv[..., 0].float() ** 2 + pred_uv[..., 1].float() ** 2 + 1e-4)
+            ws_t = torch.sqrt(target_uv[..., 0].float() ** 2 + target_uv[..., 1].float() ** 2 + 1e-4)
+            ws_sq = (ws_p - ws_t) ** 2
+            ws_mse = (ws_sq * sample_weights.float().view(-1, 1, 1)).mean() if sample_weights is not None else ws_sq.mean()
+            loss = loss + self.wind_speed_weight * (torch.sqrt(ws_mse + self.eps) / self.clim_uv.mean())
         return loss
 
 
@@ -100,7 +126,7 @@ class ModelEMA:
 
 
 # ---------------------------------------------------------------------------
-# Bloques EDSR sin normalización espacial + FiLM geográfico + Bottleneck Attention
+# Bloques EDSR + FiLM geográfico + Bottleneck Self-Attention + FNO32
 # ---------------------------------------------------------------------------
 
 def _hour_harmonics(h: torch.Tensor, H: int, W: int) -> torch.Tensor:
@@ -155,8 +181,6 @@ class SpatialFiLM(nn.Module):
 
 
 class BottleneckSelfAttention2D(nn.Module):
-    """Multi-Head Self-Attention 2D en el bottleneck (18x9 = 162 tokens) con LayerScale."""
-
     def __init__(self, dim: int, num_heads: int = 4, H: int = 18, W: int = 9, dropout: float = 0.05):
         super().__init__()
         self.pos_emb = nn.Parameter(torch.zeros(1, H * W, dim))
@@ -173,7 +197,7 @@ class BottleneckSelfAttention2D(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, C, H, W = x.shape
-        tokens = x.flatten(2).transpose(1, 2)  # (B, H*W, C)
+        tokens = x.flatten(2).transpose(1, 2)
         q = tokens + self.pos_emb[:, : H * W, :]
         attn_out, _ = self.attn(q, q, q, need_weights=False)
         tokens = tokens + self.scale1 * attn_out
@@ -252,7 +276,7 @@ class ConvGRUCell(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Clase base común
+# Clase base común (con encoder sinóptico profundo + contexto fluido 52ch)
 # ---------------------------------------------------------------------------
 
 class BaseApuCastV4(nn.Module):
@@ -279,23 +303,22 @@ class BaseApuCastV4(nn.Module):
         self.register_buffer("clim", clim.float())
         self.register_buffer("anom_sd", anom_sd.float())
         self.alpha_logit = nn.Parameter(torch.zeros(1, 1, 1, 4))
-        # Embedding horario aprendido (captura la discontinuidad del restart WRF a las 00 UTC)
         self.hour_emb = nn.Embedding(24, 8)
         nn.init.normal_(self.hour_emb.weight, std=0.02)
 
     def _hour_map(self, h_idx: torch.Tensor, H: int, W: int) -> torch.Tensor:
-        hh = _hour_harmonics(h_idx.float(), H, W)  # (B, 5, H, W) con is_00utc
+        hh = _hour_harmonics(h_idx.float(), H, W)
         emb = self.hour_emb(h_idx)[:, :, None, None].expand(-1, 8, H, W)
-        return torch.cat([hh, emb], dim=1)  # (B, 13, H, W)
+        return torch.cat([hh, emb], dim=1)
 
     def _build_fine_context(self, x_raw: torch.Tensor, h_idx: torch.Tensor):
         B = x_raw.shape[0]
-        gfs_t, dyn = compute_dynamic_physics_maps(
+        gfs_t, syn_coarse, dyn = compute_dynamic_physics_maps(
             x_raw, self.grid, self.dz_dx_u, self.dz_dy_u, self.mu_x, self.sd_x
-        )  # (B, 21, 70, 35)
+        )  # dyn: (B, 27, 70, 35)
         topo = self.topo.unsqueeze(0).expand(B, -1, -1, -1)
-        hm = self._hour_map(h_idx, 70, 35)  # (B, 13, 70, 35)
-        return gfs_t, torch.cat([dyn, topo, hm], dim=1)  # (B, 46, 70, 35)
+        hm = self._hour_map(h_idx, 70, 35)
+        return gfs_t, syn_coarse, torch.cat([dyn, topo, hm], dim=1)  # (B, 52, 70, 35)
 
     def _hybrid_base(self, gfs_t: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
         alpha = torch.sigmoid(self.alpha_logit)
@@ -303,18 +326,22 @@ class BaseApuCastV4(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Familia 1: ResUNetSE + Bottleneck Multi-Head Self-Attention (ClimSim trick)
+# Familia 1: ResUNetMultiStep (Self-Attention + Multi-paso [t-1, t, t+1] + TTA)
 # ---------------------------------------------------------------------------
 
-class ResUNetSE(BaseApuCastV4):
+class ResUNetMultiStep(BaseApuCastV4):
+    """Predice [Y(t-1), Y(t), Y(t+1)] simultáneamente (3x supervisión + Temporal TTA)."""
+
     def __init__(self, *args, base_ch: int = 44, dropout: float = 0.08, **kwargs):
         super().__init__(*args, **kwargs)
         c1, c2, c3 = base_ch, base_ch * 2, base_ch * 3
-        coarse_in = self.n_lags * 4 + 5
+        coarse_in = self.n_lags * 4 + SYN_CH + 5  # 48 + 6 fluidos + 5 diurnos
 
+        # Encoder sinóptico profundo con dilatación 2 -> ve TODA la caja 17x13 (450 km)
         self.coarse_enc = nn.Sequential(
-            EDSRBlock(coarse_in, c1, dropout=dropout),
-            EDSRBlock(c1, c1, dropout=dropout),
+            EDSRBlock(coarse_in, c1, dropout=dropout, dilation=1),
+            EDSRBlock(c1, c1, dropout=dropout, dilation=2),
+            EDSRBlock(c1, c1, dropout=dropout, dilation=1),
         )
         self.static_emb = nn.Parameter(torch.zeros(1, 8, 70, 35))
 
@@ -334,21 +361,23 @@ class ResUNetSE(BaseApuCastV4):
         self.up1 = nn.ConvTranspose2d(c2, c1, 2, stride=2)
         self.dec1 = EDSRBlock(c1 + c1, c1, dropout=dropout)
 
-        self.head_thermo = nn.Sequential(EDSRBlock(c1 + 16, c1, dropout=0.0), nn.Conv2d(c1, 2, 1))
-        self.head_wind = nn.Sequential(EDSRBlock(c1 + 16, c1, dropout=0.0), nn.Conv2d(c1, 2, 1))
+        # Cabezas multi-paso: 3 pasos (t-1, t, t+1) x 2 variables cada cabeza
+        self.head_thermo = nn.Sequential(EDSRBlock(c1 + 16, c1, dropout=0.0), nn.Conv2d(c1, 6, 1))
+        self.head_wind = nn.Sequential(EDSRBlock(c1 + 16, c1, dropout=0.0), nn.Conv2d(c1, 6, 1))
 
-    def forward(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
+    def forward_multistep(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
+        """Devuelve (B, 3, 70, 35, 4) correspondiente a [t-1, t, t+1]."""
         B = x_raw.shape[0]
+        gfs_t, syn_coarse, fine_ctx = self._build_fine_context(x_raw, h_idx)
+
         x_norm = (x_raw - self.mu_x) / self.sd_x
         x_flat = x_norm.permute(0, 1, 4, 2, 3).reshape(B, self.n_lags * 4, 17, 13)
-        f_coarse = self.coarse_enc(torch.cat([x_flat, _hour_harmonics(h_idx.float(), 17, 13)], dim=1))
+        f_coarse = self.coarse_enc(torch.cat([x_flat, syn_coarse, _hour_harmonics(h_idx.float(), 17, 13)], dim=1))
         f_up = F.grid_sample(
             f_coarse, self.grid.expand(B, -1, -1, -1), mode="bilinear", align_corners=True, padding_mode="border"
         )
 
-        gfs_t, fine_ctx = self._build_fine_context(x_raw, h_idx)
         x_in = torch.cat([f_up, fine_ctx, self.static_emb.expand(B, -1, -1, -1)], dim=1)
-
         x_pad = F.pad(x_in, (0, 1, 0, 2), mode="replicate")
         e1 = self.enc1(x_pad)
         e1 = torch.cat([self.film1(e1[:, :, :70, :35]), e1[:, :, :70, 35:]], dim=3)
@@ -363,14 +392,25 @@ class ResUNetSE(BaseApuCastV4):
         topo = self.topo.unsqueeze(0).expand(B, -1, -1, -1)
         gfs_n = ((gfs_t - self.mu_x) / self.sd_x).permute(0, 3, 1, 2)
         skip_phys = torch.cat([feat, topo, gfs_n], dim=1)
-        out_rh_t = self.head_thermo(skip_phys)
-        out_u_v = self.head_wind(skip_phys)
-        delta = torch.cat([out_rh_t, out_u_v], dim=1).permute(0, 2, 3, 1) * self.anom_sd
-        return self._hybrid_base(gfs_t, h_idx) + delta
+
+        out_th = self.head_thermo(skip_phys).view(B, 3, 2, 70, 35)
+        out_wi = self.head_wind(skip_phys).view(B, 3, 2, 70, 35)
+        delta = torch.cat([out_th, out_wi], dim=2).permute(0, 1, 3, 4, 2) * self.anom_sd  # (B, 3, 70, 35, 4)
+
+        h_m1 = (h_idx - 1) % 24
+        h_p1 = (h_idx + 1) % 24
+        base_m1 = self._hybrid_base(gfs_t, h_m1)
+        base_0 = self._hybrid_base(gfs_t, h_idx)
+        base_p1 = self._hybrid_base(gfs_t, h_p1)
+        bases = torch.stack([base_m1, base_0, base_p1], dim=1)
+        return bases + delta
+
+    def forward(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
+        return self.forward_multistep(x_raw, h_idx)[:, 1]
 
 
 # ---------------------------------------------------------------------------
-# Familia 2: FNO2DResNet
+# Familia 2: FNO2DResNet (Fourier 32-bit + Dinámica de fluidos)
 # ---------------------------------------------------------------------------
 
 class FNOBlock2D(nn.Module):
@@ -389,12 +429,10 @@ class FNOBlock2D(nn.Module):
 class FNO2DResNet(BaseApuCastV4):
     def __init__(self, *args, width: int = 48, n_blocks: int = 4, dropout: float = 0.08, **kwargs):
         super().__init__(*args, **kwargs)
-        coarse_in = self.n_lags * 4 + 5
+        coarse_in = self.n_lags * 4 + SYN_CH + 5
         self.coarse_enc = nn.Sequential(
-            nn.Conv2d(coarse_in, width, 3, padding=1),
-            nn.GELU(),
-            nn.Conv2d(width, width, 3, padding=1),
-            nn.GELU(),
+            EDSRBlock(coarse_in, width, dropout=dropout, dilation=1),
+            EDSRBlock(width, width, dropout=dropout, dilation=2),
         )
         self.static_emb = nn.Parameter(torch.zeros(1, 8, 70, 35))
         self.stem = nn.Sequential(nn.Conv2d(width + CTX_CH + 8, width, 1), nn.GELU())
@@ -408,14 +446,15 @@ class FNO2DResNet(BaseApuCastV4):
 
     def forward(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
         B = x_raw.shape[0]
+        gfs_t, syn_coarse, fine_ctx = self._build_fine_context(x_raw, h_idx)
+
         x_norm = (x_raw - self.mu_x) / self.sd_x
         x_flat = x_norm.permute(0, 1, 4, 2, 3).reshape(B, self.n_lags * 4, 17, 13)
-        f_coarse = self.coarse_enc(torch.cat([x_flat, _hour_harmonics(h_idx.float(), 17, 13)], dim=1))
+        f_coarse = self.coarse_enc(torch.cat([x_flat, syn_coarse, _hour_harmonics(h_idx.float(), 17, 13)], dim=1))
         f_up = F.grid_sample(
             f_coarse, self.grid.expand(B, -1, -1, -1), mode="bilinear", align_corners=True, padding_mode="border"
         )
 
-        gfs_t, fine_ctx = self._build_fine_context(x_raw, h_idx)
         h = self.film(self.stem(torch.cat([f_up, fine_ctx, self.static_emb.expand(B, -1, -1, -1)], dim=1)))
         for blk in self.blocks:
             h = blk(h)
@@ -435,9 +474,10 @@ class TemporalConvGRUNet(BaseApuCastV4):
         super().__init__(*args, **kwargs)
         self.fwd_cell = ConvGRUCell(4 + 5, hid_ch)
         self.bwd_cell = ConvGRUCell(4 + 5, hid_ch)
+        self.syn_proj = nn.Conv2d(SYN_CH, hid_ch, 3, padding=1)
         self.static_emb = nn.Parameter(torch.zeros(1, 8, 70, 35))
 
-        in_dec = hid_ch * 2 + CTX_CH + 8
+        in_dec = hid_ch * 3 + CTX_CH + 8
         self.stem = nn.Conv2d(in_dec, dec_ch, 1)
         self.film = SpatialFiLM(dec_ch)
         self.dil1 = EDSRBlock(dec_ch, dec_ch, dropout=dropout, dilation=1)
@@ -449,6 +489,7 @@ class TemporalConvGRUNet(BaseApuCastV4):
 
     def forward(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
         B = x_raw.shape[0]
+        gfs_t, syn_coarse, fine_ctx = self._build_fine_context(x_raw, h_idx)
         x_norm = (x_raw - self.mu_x) / self.sd_x
         hh_c = _hour_harmonics(h_idx.float(), 17, 13)
 
@@ -466,12 +507,12 @@ class TemporalConvGRUNet(BaseApuCastV4):
             if t == CENTER_IDX:
                 hb_center = hb
 
-        f_coarse = torch.cat([hf_center, hb_center], dim=1)
+        f_syn = F.gelu(self.syn_proj(syn_coarse))
+        f_coarse = torch.cat([hf_center, hb_center, f_syn], dim=1)
         f_up = F.grid_sample(
             f_coarse, self.grid.expand(B, -1, -1, -1), mode="bilinear", align_corners=True, padding_mode="border"
         )
 
-        gfs_t, fine_ctx = self._build_fine_context(x_raw, h_idx)
         h0 = self.film(F.gelu(self.stem(torch.cat([f_up, fine_ctx, self.static_emb.expand(B, -1, -1, -1)], dim=1))))
         h1 = self.dil1(h0)
         h2 = self.dil2(h1)
@@ -484,7 +525,79 @@ class TemporalConvGRUNet(BaseApuCastV4):
 
 
 # ---------------------------------------------------------------------------
-# Familia 4: SynopticPixelRidge (lineal por píxel con PCA sinóptico + t-24)
+# Familia 4: WindSpecialistNet (ResUNet+Attn dedicado 100 % a U y V)
+# ---------------------------------------------------------------------------
+
+class WindSpecialistNet(BaseApuCastV4):
+    """Arquitectura dedicada exclusivamente a optimizar U y V (sin conflicto con RH/T)."""
+
+    def __init__(self, *args, base_ch: int = 44, dropout: float = 0.08, **kwargs):
+        super().__init__(*args, **kwargs)
+        c1, c2, c3 = base_ch, base_ch * 2, base_ch * 3
+        coarse_in = self.n_lags * 4 + SYN_CH + 5
+
+        self.coarse_enc = nn.Sequential(
+            EDSRBlock(coarse_in, c1, dropout=dropout, dilation=1),
+            EDSRBlock(c1, c1, dropout=dropout, dilation=2),
+            EDSRBlock(c1, c1, dropout=dropout, dilation=1),
+        )
+        self.static_emb = nn.Parameter(torch.zeros(1, 12, 70, 35))
+
+        in_fine = c1 + CTX_CH + 12
+        self.enc1 = EDSRBlock(in_fine, c1, dropout=dropout)
+        self.film1 = SpatialFiLM(c1)
+        self.down1 = nn.Conv2d(c1, c2, 3, stride=2, padding=1)
+        self.enc2 = EDSRBlock(c2, c2, dropout=dropout)
+        self.down2 = nn.Conv2d(c2, c3, 3, stride=2, padding=1)
+        self.bottleneck = nn.Sequential(
+            EDSRBlock(c3, c3, dropout=dropout),
+            BottleneckSelfAttention2D(c3, num_heads=4, H=18, W=9, dropout=dropout),
+            EDSRBlock(c3, c3, dropout=dropout, dilation=2),
+        )
+        self.up2 = nn.ConvTranspose2d(c3, c2, 2, stride=2)
+        self.dec2 = EDSRBlock(c2 + c2, c2, dropout=dropout)
+        self.up1 = nn.ConvTranspose2d(c2, c1, 2, stride=2)
+        self.dec1 = EDSRBlock(c1 + c1, c1, dropout=dropout)
+
+        self.head_uv = nn.Sequential(
+            EDSRBlock(c1 + 16, c1, dropout=0.0),
+            EDSRBlock(c1, c1 // 2, dropout=0.0),
+            nn.Conv2d(c1 // 2, 2, 1),
+        )
+
+    def forward(self, x_raw: torch.Tensor, h_idx: torch.Tensor) -> torch.Tensor:
+        """Devuelve (B, 70, 35, 2) en unidades físicas [U, V]."""
+        B = x_raw.shape[0]
+        gfs_t, syn_coarse, fine_ctx = self._build_fine_context(x_raw, h_idx)
+
+        x_norm = (x_raw - self.mu_x) / self.sd_x
+        x_flat = x_norm.permute(0, 1, 4, 2, 3).reshape(B, self.n_lags * 4, 17, 13)
+        f_coarse = self.coarse_enc(torch.cat([x_flat, syn_coarse, _hour_harmonics(h_idx.float(), 17, 13)], dim=1))
+        f_up = F.grid_sample(
+            f_coarse, self.grid.expand(B, -1, -1, -1), mode="bilinear", align_corners=True, padding_mode="border"
+        )
+
+        x_in = torch.cat([f_up, fine_ctx, self.static_emb.expand(B, -1, -1, -1)], dim=1)
+        x_pad = F.pad(x_in, (0, 1, 0, 2), mode="replicate")
+        e1 = self.enc1(x_pad)
+        e1 = torch.cat([self.film1(e1[:, :, :70, :35]), e1[:, :, :70, 35:]], dim=3)
+        e1 = F.pad(e1, (0, 0, 0, 2), mode="replicate")
+
+        e2 = self.enc2(self.down1(e1))
+        b = self.bottleneck(self.down2(e2))
+        d2 = self.dec2(torch.cat([self.up2(b), e2], dim=1))
+        d1 = self.dec1(torch.cat([self.up1(d2), e1], dim=1))
+        feat = d1[:, :, :70, :35]
+
+        topo = self.topo.unsqueeze(0).expand(B, -1, -1, -1)
+        gfs_n = ((gfs_t - self.mu_x) / self.sd_x).permute(0, 3, 1, 2)
+        delta_uv = self.head_uv(torch.cat([feat, topo, gfs_n], dim=1)).permute(0, 2, 3, 1) * self.anom_sd[2:4]
+        base_uv = self._hybrid_base(gfs_t, h_idx)[..., 2:4]
+        return base_uv + delta_uv
+
+
+# ---------------------------------------------------------------------------
+# Familia 5: SynopticPixelRidge (incluye modo dedicado a 00 UTC)
 # ---------------------------------------------------------------------------
 
 class SynopticPixelRidge:
@@ -530,7 +643,7 @@ class SynopticPixelRidge:
     def fit(self, W: np.ndarray, Y: np.ndarray, hours: np.ndarray, grid_np: np.ndarray, clim: np.ndarray) -> "SynopticPixelRidge":
         self.clim = clim.astype(np.float32)
         lag_ids = (LAG_M24_IDX, LAG_M3_IDX, LAG_M1_IDX, CENTER_IDX, LAG_P1_IDX, LAG_P3_IDX)
-        local = self._interp_lags(W, grid_np, lag_ids)  # (N, 2450, 24)
+        local = self._interp_lags(W, grid_np, lag_ids)
         shared = self._build_shared(W, hours, fit_pca=True)
 
         N, P, fl = local.shape
@@ -591,158 +704,6 @@ class SynopticPixelRidge:
         )
 
 
-# ---------------------------------------------------------------------------
-# Familia 5: PixelLightGBM (GBDT no-lineal por variable — diversidad tabular)
-# ---------------------------------------------------------------------------
-
-class PixelLightGBM:
-    """Entrena 4 LGBMRegressor (uno por variable) sobre 37 features físicos/topográficos por píxel.
-
-    Submuestrea hasta max_rows pares (hora, píxel) para entrenar en ~25-40s con máxima
-    diversidad no lineal frente a las redes neuronales (estilo 8-AI-Latam + ClimSim).
-    """
-
-    def __init__(self, max_rows: int = 240_000, n_estimators: int = 450, num_leaves: int = 63, seed: int = 42):
-        self.max_rows = max_rows
-        self.n_estimators = n_estimators
-        self.num_leaves = num_leaves
-        self.seed = seed
-        self.models: dict[str, object] = {}
-        self.clim: np.ndarray | None = None
-        self.mu_x: np.ndarray | None = None
-        self.sd_x: np.ndarray | None = None
-
-    @staticmethod
-    def _extract_batch_features(
-        W_batch: np.ndarray,
-        h_batch: np.ndarray,
-        grid_t: torch.Tensor,
-        topo_np: np.ndarray,
-        dz_dx_t: torch.Tensor,
-        dz_dy_t: torch.Tensor,
-        mu_t: torch.Tensor,
-        sd_t: torch.Tensor,
-    ) -> np.ndarray:
-        """Devuelve (B, 70*35, 37) float32 con los mismos 37 features físicos que las redes."""
-        x_t = torch.from_numpy(W_batch)
-        _, dyn = compute_dynamic_physics_maps(x_t, grid_t, dz_dx_t, dz_dy_t, mu_t, sd_t)  # (B, 21, 70, 35)
-        B = len(W_batch)
-        dyn_np = dyn.permute(0, 2, 3, 1).reshape(B, 2450, DYN_CH).numpy()
-        topo_flat = np.broadcast_to(topo_np.transpose(1, 2, 0).reshape(1, 2450, 12), (B, 2450, 12))
-        ang1 = 2.0 * np.pi * h_batch / 24.0
-        ang2 = 4.0 * np.pi * h_batch / 24.0
-        is_00 = (h_batch == 0).astype(np.float32)
-        hh = np.stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2), is_00], axis=1).astype(np.float32)
-        hh_b = np.broadcast_to(hh[:, None, :], (B, 2450, 5))
-        return np.concatenate([dyn_np, topo_flat, hh_b], axis=-1).astype(np.float32)
-
-    def fit(
-        self,
-        W: np.ndarray,
-        Y: np.ndarray,
-        hours: np.ndarray,
-        grid_np: np.ndarray,
-        topo_np: np.ndarray,
-        dz_dx_np: np.ndarray,
-        dz_dy_np: np.ndarray,
-        clim: np.ndarray,
-        sample_weights: np.ndarray | None = None,
-    ) -> "PixelLightGBM":
-        import lightgbm as lgb
-
-        self.clim = clim.astype(np.float32)
-        self.mu_x = W[:, CENTER_IDX].mean(axis=(0, 1, 2), dtype=np.float64).astype(np.float32)
-        self.sd_x = np.clip(W[:, CENTER_IDX].std(axis=(0, 1, 2), dtype=np.float64), 1e-4, None).astype(np.float32)
-
-        grid_t = torch.from_numpy(grid_np)
-        dz_dx_t = torch.from_numpy(dz_dx_np)
-        dz_dy_t = torch.from_numpy(dz_dy_np)
-        mu_t = torch.from_numpy(self.mu_x)
-        sd_t = torch.from_numpy(self.sd_x)
-
-        rng = np.random.default_rng(self.seed)
-        N = len(W)
-        pixels_per_hour = max(32, min(2450, self.max_rows // max(1, N)))
-        X_parts, Y_parts, W_parts = [], [], []
-        for s in range(0, N, 64):
-            e = min(N, s + 64)
-            feats = self._extract_batch_features(
-                W[s:e], hours[s:e], grid_t, topo_np, dz_dx_t, dz_dy_t, mu_t, sd_t
-            )
-            anom = (Y[s:e] - self.clim[hours[s:e]]).reshape(e - s, 2450, 4)
-            pix_idx = rng.choice(2450, size=pixels_per_hour, replace=False) if pixels_per_hour < 2450 else np.arange(2450)
-            X_parts.append(feats[:, pix_idx, :].reshape(-1, TAB_CH))
-            Y_parts.append(anom[:, pix_idx, :].reshape(-1, 4))
-            if sample_weights is not None:
-                wb = np.repeat(sample_weights[s:e], len(pix_idx))
-                W_parts.append(wb)
-
-        X_tr = np.concatenate(X_parts, axis=0)
-        Y_tr = np.concatenate(Y_parts, axis=0)
-        sw = np.concatenate(W_parts, axis=0) if W_parts else None
-
-        for v_idx, v_name in enumerate(VARS):
-            reg = lgb.LGBMRegressor(
-                n_estimators=self.n_estimators,
-                learning_rate=0.06,
-                num_leaves=self.num_leaves,
-                subsample_for_bin=100_000,
-                subsample=0.8,
-                subsample_freq=1,
-                colsample_bytree=0.8,
-                min_child_samples=40,
-                reg_alpha=1.0,
-                reg_lambda=5.0,
-                random_state=self.seed + v_idx,
-                n_jobs=-1,
-                verbose=-1,
-            )
-            reg.fit(X_tr, Y_tr[:, v_idx], sample_weight=sw)
-            self.models[v_name] = reg
-        return self
-
-    def predict(
-        self,
-        W: np.ndarray,
-        hours: np.ndarray,
-        grid_np: np.ndarray,
-        topo_np: np.ndarray,
-        dz_dx_np: np.ndarray,
-        dz_dy_np: np.ndarray,
-    ) -> np.ndarray:
-        grid_t = torch.from_numpy(grid_np)
-        dz_dx_t = torch.from_numpy(dz_dx_np)
-        dz_dy_t = torch.from_numpy(dz_dy_np)
-        mu_t = torch.from_numpy(self.mu_x)
-        sd_t = torch.from_numpy(self.sd_x)
-
-        N = len(W)
-        out = np.empty((N, 2450, 4), dtype=np.float32)
-        for s in range(0, N, 64):
-            e = min(N, s + 64)
-            feats = self._extract_batch_features(
-                W[s:e], hours[s:e], grid_t, topo_np, dz_dx_t, dz_dy_t, mu_t, sd_t
-            )
-            flat = feats.reshape(-1, TAB_CH)
-            for v_idx, v_name in enumerate(VARS):
-                out[s:e, :, v_idx] = self.models[v_name].predict(flat).reshape(e - s, 2450)
-        return out.reshape(N, 70, 35, 4) + self.clim[hours]
-
-    def save(self, path) -> None:
-        import joblib
-
-        joblib.dump(
-            {
-                "models": self.models,
-                "clim": self.clim,
-                "mu_x": self.mu_x,
-                "sd_x": self.sd_x,
-            },
-            path,
-            compress=3,
-        )
-
-
 def create_model(family: str, buffers: dict[str, torch.Tensor], fast_cpu: bool = False) -> BaseApuCastV4:
     common = dict(
         grid=buffers["grid"],
@@ -755,9 +716,11 @@ def create_model(family: str, buffers: dict[str, torch.Tensor], fast_cpu: bool =
         anom_sd=buffers["anom_sd"],
     )
     if family == "resunet":
-        return ResUNetSE(**common, base_ch=24 if fast_cpu else 44, dropout=0.08)
+        return ResUNetMultiStep(**common, base_ch=24 if fast_cpu else 44, dropout=0.08)
     if family == "fno":
         return FNO2DResNet(**common, width=32 if fast_cpu else 48, n_blocks=3 if fast_cpu else 4, dropout=0.08)
     if family == "convgru":
         return TemporalConvGRUNet(**common, hid_ch=24 if fast_cpu else 36, dec_ch=32 if fast_cpu else 56, dropout=0.08)
+    if family == "wind_spec":
+        return WindSpecialistNet(**common, base_ch=24 if fast_cpu else 44, dropout=0.08)
     raise ValueError(f"Familia neuronal desconocida: {family}")

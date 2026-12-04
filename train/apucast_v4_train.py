@@ -1,19 +1,20 @@
-"""ApuCast v4.2: Entrenamiento reproducible, backtest cronológico y ensamble de 5 familias.
+"""ApuCast v4.3: Dinámica de fluidos + TTA multi-paso + Especialista Viento + Especialista 00 UTC + LOFO.
 
 Familias:
-  - resunet : ResUNetSE + Bottleneck Multi-Head Self-Attention (EDSR + SpatialFiLM)
-  - fno     : FNO2DResNet (Fourier Neural Operator 32-bit + ConvNeXt sin Norm + FiLM)
-  - convgru : TemporalConvGRUNet (Bidirectional ConvGRU 12 lags + Dilated EDSR + FiLM)
-  - lgbm    : PixelLightGBM (GBDT no-lineal por variable sobre 37 features físicos)
-  - ridge   : SynopticPixelRidge (transferencia lineal por píxel con PCA sinóptico)
+  - resunet   : ResUNetMultiStep (Self-Attention + multi-paso [t-1, t, t+1] + Temporal TTA)
+  - fno       : FNO2DResNet (Fourier 32-bit + ConvNeXt sin Norm + fluidos 17x13)
+  - convgru   : TemporalConvGRUNet (Bidirectional ConvGRU 12 lags + Dilated EDSR)
+  - wind_spec : WindSpecialistNet (ResUNet+Attn dedicado 100 % a U y V)
+  - ridge     : SynopticPixelRidge (transferencia lineal cerrada por píxel)
+  + utc00     : Especialistas dedicados a 00 UTC (fine-tuning resunet + ridge en h == 0)
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import glob
 import hashlib
-import importlib.util
 import json
 import time
 from pathlib import Path
@@ -25,15 +26,21 @@ import torch
 from apucast_v4_features import (
     VARS,
     build_centered_windows,
+    build_neighbor_indices,
     build_sampling_grid,
     build_topographic_features,
     compute_climatology,
     extract_hours,
 )
-from apucast_v4_models import ModelEMA, PixelLightGBM, SkillScoreLoss, SynopticPixelRidge, create_model
+from apucast_v4_models import (
+    ModelEMA,
+    SkillScoreLoss,
+    SynopticPixelRidge,
+    WindSkillLoss,
+    create_model,
+)
 
-HAS_LGBM = importlib.util.find_spec("lightgbm") is not None
-FAMILIES = ("resunet", "fno", "convgru", "lgbm", "ridge") if HAS_LGBM else ("resunet", "fno", "convgru", "ridge")
+FAMILIES = ("resunet", "fno", "convgru", "wind_spec", "ridge")
 
 CUTS = (
     ("2024050900", "2024051600", "2024060100"),
@@ -66,6 +73,8 @@ def load_dataset(data_dir: Path | None = None) -> dict:
 
     Wtr = build_centered_windows(Xtr, ttr)
     Wte = build_centered_windows(Xte, tte)
+    prev_tr, next_tr = build_neighbor_indices(ttr)
+    prev_te, next_te = build_neighbor_indices(tte)
     grid = build_sampling_grid(st)
     topo, dz_dx_u, dz_dy_u = build_topographic_features(st)
 
@@ -75,10 +84,14 @@ def load_dataset(data_dir: Path | None = None) -> dict:
         "ttr": ttr,
         "htr": extract_hours(ttr),
         "Wtr": Wtr,
+        "prev_tr": prev_tr,
+        "next_tr": next_tr,
         "Xte": Xte,
         "tte": tte,
         "hte": extract_hours(tte),
         "Wte": Wte,
+        "prev_te": prev_te,
+        "next_te": next_te,
         "grid": grid,
         "topo": topo,
         "dz_dx_u": dz_dx_u,
@@ -113,12 +126,13 @@ def compute_buffers(data: dict, trn_idx: np.ndarray, device: torch.device) -> di
     }
 
 
-def make_recency_weights(n: int, lo: float = 0.75, hi: float = 1.35) -> np.ndarray:
-    """Rampa suave de recencia temporal (prioriza meses recientes cercanos al invierno jul-ago)."""
-    if n <= 1:
-        return np.ones(n, dtype=np.float32)
-    w = np.linspace(lo, hi, n, dtype=np.float32)
-    return w / float(w.mean())
+def make_sample_weights(hours: np.ndarray, lo: float = 0.75, hi: float = 1.35) -> np.ndarray:
+    """Combina recencia temporal + prioridad a horas evaluadas por Kaggle (%3 == 0 y 00 UTC)."""
+    n = len(hours)
+    w = np.linspace(lo, hi, n, dtype=np.float32) if n > 1 else np.ones(n, dtype=np.float32)
+    w = np.where((hours % 3) == 0, w * 1.15, w)
+    w = np.where(hours == 0, w * 1.35, w)
+    return (w / float(w.mean())).astype(np.float32)
 
 
 def evaluate_skill(pred: np.ndarray, true: np.ndarray, denom: np.ndarray) -> dict:
@@ -129,6 +143,11 @@ def evaluate_skill(pred: np.ndarray, true: np.ndarray, denom: np.ndarray) -> dic
         "rmse": {v: float(r) for v, r in zip(VARS, rmse)},
         "skill_per_var": {v: float(1.0 - r) for v, r in zip(VARS, ratios)},
     }
+
+
+def evaluate_wind_skill(pred_uv: np.ndarray, true_uv: np.ndarray, denom_uv: np.ndarray) -> float:
+    rmse = np.sqrt(np.mean((pred_uv.astype(np.float64) - true_uv.astype(np.float64)) ** 2, axis=(0, 1, 2)))
+    return float(1.0 - (rmse / denom_uv).mean())
 
 
 def clip_physical(pred: np.ndarray) -> np.ndarray:
@@ -157,6 +176,57 @@ def predict_model(
     return np.concatenate(preds, axis=0)
 
 
+@torch.inference_mode()
+def predict_multistep_tta(
+    model: torch.nn.Module,
+    W_all: np.ndarray,
+    hours_all: np.ndarray,
+    times_all: np.ndarray,
+    indices: np.ndarray,
+    device: torch.device,
+    batch_size: int = 64,
+) -> np.ndarray:
+    """Temporal TTA para ResUNetMultiStep: promedia (t-1 -> +1), (t -> 0) y (t+1 -> -1).
+
+    Respeta estrictamente el reinicio WRF de las 00 UTC (nunca mezcla 23 UTC con 00 UTC).
+    """
+    model.eval()
+    prev_all, next_all = build_neighbor_indices(times_all)
+    # Conjunto único de índices necesarios para evaluar indices + vecinos inmediatos
+    need = np.unique(np.concatenate([indices, prev_all[indices], next_all[indices]]))
+    pos_map = {int(idx): i for i, idx in enumerate(need)}
+
+    ms_preds = []
+    use_amp = device.type == "cuda"
+    for s in range(0, len(need), batch_size):
+        sub = need[s : s + batch_size]
+        xb = torch.from_numpy(W_all[sub]).to(device, non_blocking=True)
+        hb = torch.from_numpy(hours_all[sub]).to(device, non_blocking=True)
+        with torch.amp.autocast("cuda", enabled=use_amp):
+            pb = model.forward_multistep(xb, hb)  # (B, 3, 70, 35, 4)
+        ms_preds.append(pb.float().cpu().numpy())
+    ms_all = np.concatenate(ms_preds, axis=0)  # (len(need), 3, 70, 35, 4)
+
+    out = np.empty((len(indices), 70, 35, 4), dtype=np.float32)
+    for out_i, idx in enumerate(indices):
+        i_cur = pos_map[int(idx)]
+        acc = 0.50 * ms_all[i_cur, 1].astype(np.float64)
+        w_tot = 0.50
+
+        p_idx = int(prev_all[idx])
+        if p_idx != int(idx) and int(hours_all[idx]) != 0:
+            acc += 0.25 * ms_all[pos_map[p_idx], 2].astype(np.float64)
+            w_tot += 0.25
+
+        n_idx = int(next_all[idx])
+        if n_idx != int(idx) and int(hours_all[n_idx]) != 0:
+            acc += 0.25 * ms_all[pos_map[n_idx], 0].astype(np.float64)
+            w_tot += 0.25
+
+        out[out_i] = (acc / w_tot).astype(np.float32)
+    return clip_physical(out)
+
+
 def train_single_model(
     family: str,
     data: dict,
@@ -167,7 +237,6 @@ def train_single_model(
     batch_size: int,
     lr: float,
     weight_decay: float,
-    wind_speed_weight: float,
     patience: int,
     device: torch.device,
     fast_cpu: bool = False,
@@ -180,10 +249,16 @@ def train_single_model(
     buffers = compute_buffers(data, trn_idx, device)
     model = create_model(family, buffers, fast_cpu=fast_cpu).to(device)
     ema = ModelEMA(model, decay=0.985 if len(trn_idx) > 500 else 0.95)
-    criterion = SkillScoreLoss(buffers["clim_rmse_trn"], wind_speed_weight=wind_speed_weight).to(device)
+    is_wind = family == "wind_spec"
+    is_ms = family == "resunet"
+    criterion = (
+        WindSkillLoss(buffers["clim_rmse_trn"], wind_speed_weight=0.10).to(device)
+        if is_wind
+        else SkillScoreLoss(buffers["clim_rmse_trn"], wind_speed_weight=0.06).to(device)
+    )
 
-    # Pesos suaves de recencia indexados por posición dentro de trn_idx (ya ordenado cronológicamente)
-    rec_w = make_recency_weights(len(trn_idx), lo=0.75, hi=1.35)
+    sample_w = make_sample_weights(data["htr"][trn_idx], lo=0.75, hi=1.35)
+    trn_max = int(trn_idx.max())
 
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     steps_per_epoch = max(1, (len(trn_idx) + batch_size - 1) // batch_size)
@@ -227,13 +302,30 @@ def train_single_model(
             b = trn_idx[p_b]
             xb = torch.from_numpy(data["Wtr"][b]).to(device, non_blocking=True)
             hb = torch.from_numpy(data["htr"][b]).to(device, non_blocking=True)
-            yb = torch.from_numpy(data["Ytr"][b]).to(device, non_blocking=True)
-            wb = torch.from_numpy(rec_w[p_b]).to(device, non_blocking=True)
+            wb = torch.from_numpy(sample_w[p_b]).to(device, non_blocking=True)
 
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
-                pred = model(xb, hb)
-                loss = criterion(pred, yb, sample_weights=wb)
+                if is_wind:
+                    yb = torch.from_numpy(data["Ytr"][b, ..., 2:4]).to(device, non_blocking=True)
+                    loss = criterion(model(xb, hb), yb, sample_weights=wb)
+                elif is_ms:
+                    pb_ms = model.forward_multistep(xb, hb)  # (B, 3, 70, 35, 4)
+                    yb0 = torch.from_numpy(data["Ytr"][b]).to(device, non_blocking=True)
+                    # Vecinos estrictamente dentro del rango de train (cero fuga hacia val)
+                    b_prev = np.clip(data["prev_tr"][b], 0, trn_max)
+                    b_next = np.clip(data["next_tr"][b], 0, trn_max)
+                    yb_m1 = torch.from_numpy(data["Ytr"][b_prev]).to(device, non_blocking=True)
+                    yb_p1 = torch.from_numpy(data["Ytr"][b_next]).to(device, non_blocking=True)
+                    loss = (
+                        0.55 * criterion(pb_ms[:, 1], yb0, sample_weights=wb)
+                        + 0.225 * criterion(pb_ms[:, 0], yb_m1, sample_weights=wb)
+                        + 0.225 * criterion(pb_ms[:, 2], yb_p1, sample_weights=wb)
+                    )
+                else:
+                    yb = torch.from_numpy(data["Ytr"][b]).to(device, non_blocking=True)
+                    loss = criterion(model(xb, hb), yb, sample_weights=wb)
+
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -244,10 +336,18 @@ def train_single_model(
 
         if val_idx is not None and len(val_idx) > 0:
             eval_net = ema.ema if ep >= max(3, epochs // 5) else model
-            p_val = clip_physical(predict_model(eval_net, data["Wtr"][val_idx], data["htr"][val_idx], device))
-            res = evaluate_skill(p_val, data["Ytr"][val_idx], denom_val)
-            if res["score"] > best_score + 1e-4:
-                best_score = res["score"]
+            if is_wind:
+                p_val = predict_model(eval_net, data["Wtr"][val_idx], data["htr"][val_idx], device)
+                sc = evaluate_wind_skill(p_val, data["Ytr"][val_idx, ..., 2:4], denom_val[2:4])
+            elif is_ms:
+                p_val = predict_multistep_tta(eval_net, data["Wtr"], data["htr"], data["ttr"], val_idx, device)
+                sc = evaluate_skill(p_val, data["Ytr"][val_idx], denom_val)["score"]
+            else:
+                p_val = clip_physical(predict_model(eval_net, data["Wtr"][val_idx], data["htr"][val_idx], device))
+                sc = evaluate_skill(p_val, data["Ytr"][val_idx], denom_val)["score"]
+
+            if sc > best_score + 1e-4:
+                best_score = sc
                 best_epoch = ep
                 best_state = {k: v.detach().cpu().clone() for k, v in eval_net.state_dict().items()}
                 no_improve = 0
@@ -273,46 +373,126 @@ def train_single_model(
     return model, info
 
 
-def fit_simplex_weights(pred_list: list[np.ndarray], target: np.ndarray, l2_reg: float = 1e-3) -> dict[str, list[float]]:
-    """Ajusta pesos exactos no negativos que suman 1 por cada variable (RH, T, U, V).
+def finetune_00utc_specialist(
+    base_resunet: torch.nn.Module,
+    data: dict,
+    trn_idx: np.ndarray,
+    device: torch.device,
+    epochs: int = 12,
+    lr: float = 2.5e-4,
+) -> torch.nn.Module:
+    """Fine-tuning dedicado exclusivamente sobre las horas 00 UTC (WRF restart)."""
+    idx00 = trn_idx[data["htr"][trn_idx] == 0]
+    spec = copy.deepcopy(base_resunet).to(device)
+    if len(idx00) < 8:
+        return spec
 
-    FIX v4.2: centra y escala P y y antes del QP para que T (en Kelvin ~285 K)
-    y RH (~60 %) tengan el mismo condicionamiento numérico que U y V.
-    """
-    m = len(pred_list)
-    weights_per_var: dict[str, list[float]] = {}
+    buffers = compute_buffers(data, trn_idx, device)
+    criterion = SkillScoreLoss(buffers["clim_rmse_trn"], wind_speed_weight=0.06).to(device)
+    optimizer = torch.optim.AdamW(spec.parameters(), lr=lr, weight_decay=5e-4)
+    rec_w = np.linspace(0.8, 1.3, len(idx00), dtype=np.float32)
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    rng = np.random.RandomState(0)
+
+    pos_order = np.arange(len(idx00))
+    for _ in range(epochs):
+        spec.train()
+        rng.shuffle(pos_order)
+        for s in range(0, len(pos_order), 16):
+            p_b = pos_order[s : s + 16]
+            b = idx00[p_b]
+            xb = torch.from_numpy(data["Wtr"][b]).to(device, non_blocking=True)
+            hb = torch.from_numpy(data["htr"][b]).to(device, non_blocking=True)
+            yb = torch.from_numpy(data["Ytr"][b]).to(device, non_blocking=True)
+            wb = torch.from_numpy(rec_w[p_b]).to(device, non_blocking=True)
+            optimizer.zero_grad(set_to_none=True)
+            with torch.amp.autocast("cuda", enabled=use_amp):
+                loss = criterion(spec(xb, hb), yb, sample_weights=wb)
+            scaler.scale(loss).backward()
+            scaler.unscale_(optimizer)
+            torch.nn.utils.clip_grad_norm_(spec.parameters(), 1.0)
+            scaler.step(optimizer)
+            scaler.update()
+    spec.eval()
+    return spec
+
+
+def fit_simplex_weights_for_var(preds_var: list[np.ndarray], y_var: np.ndarray, l2_reg: float = 1e-3) -> list[float]:
+    """Pesos óptimos no negativos que suman 1 para una variable (centrado y escalado)."""
+    m = len(preds_var)
+    y_raw = y_var.reshape(-1).astype(np.float64)
+    y_mu = float(y_raw.mean())
+    y_sd = float(max(y_raw.std(), 1e-4))
+    y = (y_raw - y_mu) / y_sd
+    P = np.stack([(p.reshape(-1).astype(np.float64) - y_mu) / y_sd for p in preds_var], axis=1)
+
+    w = np.full(m, 1.0 / m, dtype=np.float64)
+    PtP = (P.T @ P) / len(y) + l2_reg * np.eye(m)
+    Pty = (P.T @ y) / len(y)
+    step = 1.0 / (np.linalg.norm(PtP, ord=2) + 1e-8)
+    for _ in range(1000):
+        w = w - step * (PtP @ w - Pty)
+        u = np.sort(w)[::-1]
+        cssv = np.cumsum(u) - 1.0
+        ind = np.arange(1, m + 1)
+        cond = u - cssv / ind > 0
+        rho = ind[cond][-1]
+        theta = cssv[cond][-1] / float(rho)
+        w = np.maximum(w - theta, 0.0)
+    return [float(x) for x in w]
+
+
+def fit_all_weights(fam_preds: dict[str, np.ndarray], target: np.ndarray, families: tuple[str, ...]) -> dict[str, dict[str, float]]:
+    """Ajusta pesos por variable. wind_spec solo participa en U y V."""
+    weights: dict[str, dict[str, float]] = {}
     for v_idx, v_name in enumerate(VARS):
-        y_raw = target[..., v_idx].reshape(-1).astype(np.float64)
-        y_mu = float(y_raw.mean())
-        y_sd = float(max(y_raw.std(), 1e-4))
-        y = (y_raw - y_mu) / y_sd
-        P = np.stack([(p[..., v_idx].reshape(-1).astype(np.float64) - y_mu) / y_sd for p in pred_list], axis=1)
-
-        w = np.full(m, 1.0 / m, dtype=np.float64)
-        PtP = (P.T @ P) / len(y) + l2_reg * np.eye(m)
-        Pty = (P.T @ y) / len(y)
-        step = 1.0 / (np.linalg.norm(PtP, ord=2) + 1e-8)
-        for _ in range(1000):
-            w = w - step * (PtP @ w - Pty)
-            u = np.sort(w)[::-1]
-            cssv = np.cumsum(u) - 1.0
-            ind = np.arange(1, m + 1)
-            cond = u - cssv / ind > 0
-            rho = ind[cond][-1]
-            theta = cssv[cond][-1] / float(rho)
-            w = np.maximum(w - theta, 0.0)
-        weights_per_var[v_name] = [float(x) for x in w]
-    return weights_per_var
+        active = [f for f in families if (f != "wind_spec" or v_name in ("U", "V"))]
+        p_list = []
+        for f in active:
+            arr = fam_preds[f]
+            if f == "wind_spec":
+                p_list.append(arr[..., 0 if v_name == "U" else 1])
+            else:
+                p_list.append(arr[..., v_idx])
+        ws = fit_simplex_weights_for_var(p_list, target[..., v_idx])
+        weights[v_name] = {f: w for f, w in zip(active, ws)}
+    return weights
 
 
-def blend_predictions(pred_list: list[np.ndarray], weights_per_var: dict[str, list[float]]) -> np.ndarray:
-    out = np.zeros_like(pred_list[0], dtype=np.float32)
+def blend_by_dict(fam_preds: dict[str, np.ndarray], weights: dict[str, dict[str, float]]) -> np.ndarray:
+    sample_arr = next(v for k, v in fam_preds.items() if k != "wind_spec")
+    out = np.zeros_like(sample_arr, dtype=np.float32)
     for v_idx, v_name in enumerate(VARS):
-        ws = weights_per_var[v_name]
-        acc = np.zeros_like(pred_list[0][..., v_idx], dtype=np.float64)
-        for p, w in zip(pred_list, ws):
-            acc += w * p[..., v_idx].astype(np.float64)
+        acc = np.zeros(sample_arr.shape[:3], dtype=np.float64)
+        for f, w in weights[v_name].items():
+            if w <= 0.0:
+                continue
+            arr = fam_preds[f]
+            ch = arr[..., 0 if v_name == "U" else 1] if f == "wind_spec" else arr[..., v_idx]
+            acc += w * ch.astype(np.float64)
         out[..., v_idx] = acc.astype(np.float32)
+    return clip_physical(out)
+
+
+def apply_00utc_blend(
+    base_pred: np.ndarray,
+    spec_resunet_00: np.ndarray,
+    spec_ridge_00: np.ndarray,
+    hours: np.ndarray,
+    weights_00: dict[str, list[float]],
+) -> np.ndarray:
+    out = base_pred.copy()
+    m00 = hours == 0
+    if not m00.any():
+        return out
+    for v_idx, v_name in enumerate(VARS):
+        w0, w1, w2 = weights_00[v_name]
+        out[m00, ..., v_idx] = (
+            w0 * base_pred[m00, ..., v_idx]
+            + w1 * spec_resunet_00[m00, ..., v_idx]
+            + w2 * spec_ridge_00[m00, ..., v_idx]
+        )
     return clip_physical(out)
 
 
@@ -334,8 +514,11 @@ def run_backtest(
     sampled = (hours % 3) == 0
 
     all_cal_preds: dict[str, list[np.ndarray]] = {f: [] for f in families}
-    all_cal_truth: list[np.ndarray] = []
-    best_epochs_per_fam: dict[str, list[int]] = {f: [] for f in families if f not in ("ridge", "lgbm")}
+    all_eval_preds: dict[str, list[np.ndarray]] = {f: [] for f in families}
+    all_cal_truth, all_eval_truth, all_cal_h, all_eval_h = [], [], [], []
+    all_cal_00_res, all_cal_00_rid = [], []
+    all_eval_00_res, all_eval_00_rid = [], []
+    best_epochs_per_fam: dict[str, list[int]] = {f: [] for f in families if f != "ridge"}
     cut_reports = []
 
     for cut_idx, (cal_start, eval_start, eval_end) in enumerate(CUTS):
@@ -346,9 +529,8 @@ def run_backtest(
             continue
 
         print(f"\n=== Corte {cut_idx + 1}: train<{cal_start} ({len(trn_idx)}h) | cal={len(cal_idx)}h | eval={len(eval_idx)}h ===", flush=True)
-        fam_cal_preds = {}
-        fam_eval_preds = {}
-        fam_metrics = {}
+        fam_cal, fam_eval, fam_metrics = {}, {}, {}
+        trained_resunet = None
 
         for fam in families:
             if fam == "ridge":
@@ -360,44 +542,9 @@ def run_backtest(
                 p_cal = clip_physical(ridge.predict(data["Wtr"][cal_idx], hours[cal_idx], data["grid"]))
                 p_eval = clip_physical(ridge.predict(data["Wtr"][eval_idx], hours[eval_idx], data["grid"]))
                 dt = time.perf_counter() - t0
-                fam_cal_preds[fam] = p_cal
-                fam_eval_preds[fam] = p_eval
-                all_cal_preds[fam].append(p_cal)
+                fam_cal[fam], fam_eval[fam] = p_cal, p_eval
                 fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
                 print(f"  -> ridge eval proxy: {fam_metrics[fam]['score']:.4f} ({dt:.1f}s) | {fam_metrics[fam]['skill_per_var']}", flush=True)
-                continue
-
-            if fam == "lgbm":
-                t0 = time.perf_counter()
-                clim_trn = compute_climatology(data["Ytr"][trn_idx], times[trn_idx])
-                rec_w = make_recency_weights(len(trn_idx), lo=0.75, hi=1.35)
-                lgbm = PixelLightGBM(
-                    max_rows=100_000 if fast_cpu else 240_000,
-                    n_estimators=200 if fast_cpu else 450,
-                    num_leaves=31 if fast_cpu else 63,
-                ).fit(
-                    data["Wtr"][trn_idx],
-                    data["Ytr"][trn_idx],
-                    hours[trn_idx],
-                    data["grid"],
-                    data["topo"],
-                    data["dz_dx_u"],
-                    data["dz_dy_u"],
-                    clim_trn,
-                    sample_weights=rec_w,
-                )
-                p_cal = clip_physical(
-                    lgbm.predict(data["Wtr"][cal_idx], hours[cal_idx], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"])
-                )
-                p_eval = clip_physical(
-                    lgbm.predict(data["Wtr"][eval_idx], hours[eval_idx], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"])
-                )
-                dt = time.perf_counter() - t0
-                fam_cal_preds[fam] = p_cal
-                fam_eval_preds[fam] = p_eval
-                all_cal_preds[fam].append(p_cal)
-                fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
-                print(f"  -> lgbm eval proxy: {fam_metrics[fam]['score']:.4f} ({dt:.1f}s) | {fam_metrics[fam]['skill_per_var']}", flush=True)
                 continue
 
             p_cal_seeds, p_eval_seeds = [], []
@@ -412,68 +559,172 @@ def run_backtest(
                     batch_size=batch_size,
                     lr=lr,
                     weight_decay=2e-4,
-                    wind_speed_weight=0.06,
                     patience=patience,
                     device=device,
                     fast_cpu=fast_cpu,
                 )
                 best_epochs_per_fam[fam].append(info["best_epoch"])
-                p_cal_seeds.append(clip_physical(predict_model(model, data["Wtr"][cal_idx], hours[cal_idx], device)))
-                p_eval_seeds.append(clip_physical(predict_model(model, data["Wtr"][eval_idx], hours[eval_idx], device)))
+                if fam == "resunet":
+                    trained_resunet = model
+                    p_cal_seeds.append(predict_multistep_tta(model, data["Wtr"], hours, times, cal_idx, device))
+                    p_eval_seeds.append(predict_multistep_tta(model, data["Wtr"], hours, times, eval_idx, device))
+                elif fam == "wind_spec":
+                    p_cal_seeds.append(predict_model(model, data["Wtr"][cal_idx], hours[cal_idx], device))
+                    p_eval_seeds.append(predict_model(model, data["Wtr"][eval_idx], hours[eval_idx], device))
+                else:
+                    p_cal_seeds.append(clip_physical(predict_model(model, data["Wtr"][cal_idx], hours[cal_idx], device)))
+                    p_eval_seeds.append(clip_physical(predict_model(model, data["Wtr"][eval_idx], hours[eval_idx], device)))
                 print(f"  [{fam} s{seed}] val={info['best_val_score']:.4f} ep={info['best_epoch']} ({info['seconds']}s)", flush=True)
 
-            p_cal = clip_physical(np.mean(p_cal_seeds, axis=0))
-            p_eval = clip_physical(np.mean(p_eval_seeds, axis=0))
-            fam_cal_preds[fam] = p_cal
-            fam_eval_preds[fam] = p_eval
-            all_cal_preds[fam].append(p_cal)
-            fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
-            print(f"  -> {fam} ensamble eval proxy: {fam_metrics[fam]['score']:.4f} | {fam_metrics[fam]['skill_per_var']}", flush=True)
+            p_cal = np.mean(p_cal_seeds, axis=0).astype(np.float32)
+            p_eval = np.mean(p_eval_seeds, axis=0).astype(np.float32)
+            if fam != "wind_spec":
+                p_cal, p_eval = clip_physical(p_cal), clip_physical(p_eval)
+                fam_metrics[fam] = evaluate_skill(p_eval, data["Ytr"][eval_idx], PROXY_DENOM)
+                print(f"  -> {fam} eval proxy: {fam_metrics[fam]['score']:.4f} | {fam_metrics[fam]['skill_per_var']}", flush=True)
+            else:
+                uv_sc = evaluate_wind_skill(p_eval, data["Ytr"][eval_idx, ..., 2:4], PROXY_DENOM[2:4])
+                u_sc = 1.0 - float(np.sqrt(np.mean((p_eval[..., 0] - data["Ytr"][eval_idx, ..., 2]) ** 2)) / PROXY_DENOM[2])
+                v_sc = 1.0 - float(np.sqrt(np.mean((p_eval[..., 1] - data["Ytr"][eval_idx, ..., 3]) ** 2)) / PROXY_DENOM[3])
+                fam_metrics[fam] = {"score_uv": uv_sc, "U": u_sc, "V": v_sc}
+                print(f"  -> wind_spec UV proxy: {uv_sc:.4f} | U={u_sc:.4f} V={v_sc:.4f}", flush=True)
+            fam_cal[fam], fam_eval[fam] = p_cal, p_eval
 
+        # Especialistas dedicados a 00 UTC
+        t00 = time.perf_counter()
+        spec00_net = finetune_00utc_specialist(trained_resunet, data, trn_idx, device, epochs=12, lr=2.5e-4)
+        p_cal_00_res = clip_physical(predict_model(spec00_net, data["Wtr"][cal_idx], hours[cal_idx], device))
+        p_eval_00_res = clip_physical(predict_model(spec00_net, data["Wtr"][eval_idx], hours[eval_idx], device))
+
+        idx00_trn = trn_idx[hours[trn_idx] == 0]
+        clim_trn = compute_climatology(data["Ytr"][trn_idx], times[trn_idx])
+        if len(idx00_trn) >= 12:
+            ridge00 = SynopticPixelRidge(n_pca=16, alpha_frac=0.18).fit(
+                data["Wtr"][idx00_trn], data["Ytr"][idx00_trn], hours[idx00_trn], data["grid"], clim_trn
+            )
+            p_cal_00_rid = clip_physical(ridge00.predict(data["Wtr"][cal_idx], hours[cal_idx], data["grid"]))
+            p_eval_00_rid = clip_physical(ridge00.predict(data["Wtr"][eval_idx], hours[eval_idx], data["grid"]))
+        else:
+            p_cal_00_rid, p_eval_00_rid = fam_cal["ridge"], fam_eval["ridge"]
+        dt00 = time.perf_counter() - t00
+
+        w_cut = fit_all_weights(fam_cal, data["Ytr"][cal_idx], families)
+        blend_cal = blend_by_dict(fam_cal, w_cut)
+        blend_eval = blend_by_dict(fam_eval, w_cut)
+
+        # Calibración de 00 UTC en ventana de calibración
+        m00_cal = hours[cal_idx] == 0
+        if m00_cal.sum() >= 2:
+            w00_cut = {
+                v: fit_simplex_weights_for_var(
+                    [blend_cal[m00_cal, ..., i], p_cal_00_res[m00_cal, ..., i], p_cal_00_rid[m00_cal, ..., i]],
+                    data["Ytr"][cal_idx][m00_cal, ..., i],
+                    l2_reg=5e-2,
+                )
+                for i, v in enumerate(VARS)
+            }
+        else:
+            w00_cut = {v: [0.6, 0.3, 0.1] for v in VARS}
+
+        blend_eval_00 = apply_00utc_blend(blend_eval, p_eval_00_res, p_eval_00_rid, hours[eval_idx], w00_cut)
+        m_base = evaluate_skill(blend_eval, data["Ytr"][eval_idx], PROXY_DENOM)
+        m_full = evaluate_skill(blend_eval_00, data["Ytr"][eval_idx], PROXY_DENOM)
+
+        m00_ev = hours[eval_idx] == 0
+        sc00_before = evaluate_skill(blend_eval[m00_ev], data["Ytr"][eval_idx][m00_ev], PROXY_DENOM)["score"] if m00_ev.any() else None
+        sc00_after = evaluate_skill(blend_eval_00[m00_ev], data["Ytr"][eval_idx][m00_ev], PROXY_DENOM)["score"] if m00_ev.any() else None
+        print(
+            f"  => Mezcla base: {m_base['score']:.4f} | +Esp.00UTC ({dt00:.1f}s): {m_full['score']:.4f} "
+            f"(00UTC: {sc00_before:.4f} -> {sc00_after:.4f}) | {m_full['skill_per_var']}",
+            flush=True,
+        )
+
+        for f in families:
+            all_cal_preds[f].append(fam_cal[f])
+            all_eval_preds[f].append(fam_eval[f])
         all_cal_truth.append(data["Ytr"][cal_idx])
-        cal_list = [fam_cal_preds[f] for f in families]
-        eval_list = [fam_eval_preds[f] for f in families]
-        w_cut = fit_simplex_weights(cal_list, data["Ytr"][cal_idx])
-        blend_eval = blend_predictions(eval_list, w_cut)
-        eq_eval = clip_physical(np.mean(eval_list, axis=0))
-
-        m_eq = evaluate_skill(eq_eval, data["Ytr"][eval_idx], PROXY_DENOM)
-        m_cal = evaluate_skill(blend_eval, data["Ytr"][eval_idx], PROXY_DENOM)
-        print(f"  => Mezcla uniforme: {m_eq['score']:.4f} | Mezcla calibrada: {m_cal['score']:.4f} | {m_cal['skill_per_var']}", flush=True)
+        all_eval_truth.append(data["Ytr"][eval_idx])
+        all_cal_h.append(hours[cal_idx])
+        all_eval_h.append(hours[eval_idx])
+        all_cal_00_res.append(p_cal_00_res)
+        all_cal_00_rid.append(p_cal_00_rid)
+        all_eval_00_res.append(p_eval_00_res)
+        all_eval_00_rid.append(p_eval_00_rid)
 
         cut_reports.append({
             "corte": [cal_start, eval_start, eval_end],
             "familias": fam_metrics,
-            "mezcla_uniforme": m_eq,
-            "mezcla_calibrada": m_cal,
+            "mezcla_base": m_base,
+            "mezcla_con_00utc": m_full,
+            "score_00utc_antes": sc00_before,
+            "score_00utc_despues": sc00_after,
             "pesos_corte": w_cut,
+            "pesos_00utc": w00_cut,
         })
 
-    if all_cal_truth:
-        cat_truth = np.concatenate(all_cal_truth, axis=0)
-        cat_preds = [np.concatenate(all_cal_preds[f], axis=0) for f in families]
-        global_weights = fit_simplex_weights(cat_preds, cat_truth)
-    else:
-        global_weights = {v: [1.0 / len(families)] * len(families) for v in VARS}
+    # Pesos globales y diagnóstico LOFO (Leave-One-Family-Out)
+    cat_cal_truth = np.concatenate(all_cal_truth, axis=0)
+    cat_eval_truth = np.concatenate(all_eval_truth, axis=0)
+    cat_cal_h = np.concatenate(all_cal_h, axis=0)
+    cat_eval_h = np.concatenate(all_eval_h, axis=0)
+    cat_cal = {f: np.concatenate(all_cal_preds[f], axis=0) for f in families}
+    cat_eval = {f: np.concatenate(all_eval_preds[f], axis=0) for f in families}
+
+    global_weights = fit_all_weights(cat_cal, cat_cal_truth, families)
+    full_cal_blend = blend_by_dict(cat_cal, global_weights)
+    full_eval_blend = blend_by_dict(cat_eval, global_weights)
+
+    m00_c = cat_cal_h == 0
+    cat_cal_00_r = np.concatenate(all_cal_00_res, axis=0)
+    cat_cal_00_d = np.concatenate(all_cal_00_rid, axis=0)
+    cat_eval_00_r = np.concatenate(all_eval_00_res, axis=0)
+    cat_eval_00_d = np.concatenate(all_eval_00_rid, axis=0)
+    global_weights_00 = (
+        {
+            v: fit_simplex_weights_for_var(
+                [full_cal_blend[m00_c, ..., i], cat_cal_00_r[m00_c, ..., i], cat_cal_00_d[m00_c, ..., i]],
+                cat_cal_truth[m00_c, ..., i],
+                l2_reg=5e-2,
+            )
+            for i, v in enumerate(VARS)
+        }
+        if m00_c.sum() >= 2
+        else {v: [0.6, 0.3, 0.1] for v in VARS}
+    )
+
+    full_eval_00 = apply_00utc_blend(full_eval_blend, cat_eval_00_r, cat_eval_00_d, cat_eval_h, global_weights_00)
+    base_total = evaluate_skill(full_eval_blend, cat_eval_truth, PROXY_DENOM)["score"]
+    full_total = evaluate_skill(full_eval_00, cat_eval_truth, PROXY_DENOM)["score"]
+
+    # Tabla LOFO: cuánto aporta (o resta) cada familia en el eval combinado
+    lofo = {}
+    for drop_f in families:
+        sub_fams = tuple(f for f in families if f != drop_f)
+        if not [f for f in sub_fams if f != "wind_spec"]:
+            continue
+        w_sub = fit_all_weights(cat_cal, cat_cal_truth, sub_fams)
+        p_sub = blend_by_dict(cat_eval, w_sub)
+        sc_sub = evaluate_skill(p_sub, cat_eval_truth, PROXY_DENOM)["score"]
+        lofo[drop_f] = {"score_sin_familia": sc_sub, "aporte_neto": float(base_total - sc_sub)}
+    lofo["utc00_spec"] = {"score_sin_familia": base_total, "aporte_neto": float(full_total - base_total)}
 
     optimal_epochs = {
         f: max(6, int(round(float(np.median(eps)) * 1.15))) if eps else epochs
         for f, eps in best_epochs_per_fam.items()
     }
-    mean_scores = {f: float(np.mean([c["familias"][f]["score"] for c in cut_reports])) for f in families} if cut_reports else {}
     summary = {
-        "version": "v4.2",
+        "version": "v4.3",
         "families": list(families),
         "seeds": list(seeds),
-        "epochs_max": epochs,
         "optimal_epochs_per_family": optimal_epochs,
-        "mean_proxy_score_per_family": mean_scores,
-        "mean_proxy_uniform": float(np.mean([c["mezcla_uniforme"]["score"] for c in cut_reports])) if cut_reports else None,
-        "mean_proxy_calibrated": float(np.mean([c["mezcla_calibrada"]["score"] for c in cut_reports])) if cut_reports else None,
+        "mean_proxy_base": float(np.mean([c["mezcla_base"]["score"] for c in cut_reports])),
+        "mean_proxy_con_00utc": float(np.mean([c["mezcla_con_00utc"]["score"] for c in cut_reports])),
+        "lofo_aportes": lofo,
         "global_weights": global_weights,
+        "global_weights_00utc": global_weights_00,
         "cuts": cut_reports,
     }
-    (output_dir / "backtest_v4.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (output_dir / "backtest_v4_3.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return summary
 
 
@@ -484,7 +735,8 @@ def train_full_and_submit(
     epochs_per_family: dict[str, int] | int,
     batch_size: int,
     lr: float,
-    weights_per_var: dict[str, list[float]],
+    weights: dict[str, dict[str, float]],
+    weights_00: dict[str, list[float]],
     output_dir: Path,
     submission_path: Path,
     device: torch.device,
@@ -492,10 +744,11 @@ def train_full_and_submit(
 ) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     all_idx = np.arange(len(data["Xtr"]))
+    te_idx = np.arange(len(data["Xte"]))
 
     buffers = compute_buffers(data, all_idx, torch.device("cpu"))
     np.savez_compressed(
-        output_dir / "preprocesamiento_v4.npz",
+        output_dir / "preprocesamiento_v4_3.npz",
         grid=buffers["grid"].numpy(),
         topo=buffers["topo"].numpy(),
         dz_dx_u=buffers["dz_dx_u"].numpy(),
@@ -506,8 +759,10 @@ def train_full_and_submit(
         anom_sd=buffers["anom_sd"].numpy(),
     )
 
-    fam_test_preds = []
+    fam_test_preds = {}
     manifest_models = []
+    resunet_00_preds = []
+
     for fam in families:
         if fam == "ridge":
             t0 = time.perf_counter()
@@ -517,49 +772,10 @@ def train_full_and_submit(
             )
             ridge_path = output_dir / "ridge_full.npz"
             ridge.save(ridge_path)
-            fam_test_preds.append(clip_physical(ridge.predict(data["Wte"], data["hte"], data["grid"])))
+            fam_test_preds[fam] = clip_physical(ridge.predict(data["Wte"], data["hte"], data["grid"]))
             dt = round(time.perf_counter() - t0, 2)
-            manifest_models.append({
-                "family": "ridge",
-                "checkpoint": ridge_path.name,
-                "size_mb": round(ridge_path.stat().st_size / 1e6, 2),
-                "seconds": dt,
-            })
-            print(f"  [FULL ridge] guardado en {ridge_path.name} ({round(ridge_path.stat().st_size / 1e6, 2)} MB, {dt}s)", flush=True)
-            continue
-
-        if fam == "lgbm":
-            t0 = time.perf_counter()
-            clim_all = compute_climatology(data["Ytr"], data["ttr"])
-            rec_w = make_recency_weights(len(data["Xtr"]), lo=0.75, hi=1.35)
-            lgbm = PixelLightGBM(
-                max_rows=100_000 if fast_cpu else 300_000,
-                n_estimators=200 if fast_cpu else 550,
-                num_leaves=31 if fast_cpu else 63,
-            ).fit(
-                data["Wtr"],
-                data["Ytr"],
-                data["htr"],
-                data["grid"],
-                data["topo"],
-                data["dz_dx_u"],
-                data["dz_dy_u"],
-                clim_all,
-                sample_weights=rec_w,
-            )
-            lgbm_path = output_dir / "lgbm_full.joblib"
-            lgbm.save(lgbm_path)
-            fam_test_preds.append(
-                clip_physical(lgbm.predict(data["Wte"], data["hte"], data["grid"], data["topo"], data["dz_dx_u"], data["dz_dy_u"]))
-            )
-            dt = round(time.perf_counter() - t0, 2)
-            manifest_models.append({
-                "family": "lgbm",
-                "checkpoint": lgbm_path.name,
-                "size_mb": round(lgbm_path.stat().st_size / 1e6, 2),
-                "seconds": dt,
-            })
-            print(f"  [FULL lgbm] guardado en {lgbm_path.name} ({round(lgbm_path.stat().st_size / 1e6, 2)} MB, {dt}s)", flush=True)
+            manifest_models.append({"family": "ridge", "checkpoint": ridge_path.name, "size_mb": round(ridge_path.stat().st_size / 1e6, 2), "seconds": dt})
+            print(f"  [FULL ridge] guardado ({dt}s)", flush=True)
             continue
 
         ep_fam = epochs_per_family[fam] if isinstance(epochs_per_family, dict) else int(epochs_per_family)
@@ -575,7 +791,6 @@ def train_full_and_submit(
                 batch_size=batch_size,
                 lr=lr,
                 weight_decay=2e-4,
-                wind_speed_weight=0.06,
                 patience=0,
                 device=device,
                 fast_cpu=fast_cpu,
@@ -585,11 +800,38 @@ def train_full_and_submit(
             info["checkpoint"] = ckpt_path.name
             info["size_mb"] = round(ckpt_path.stat().st_size / 1e6, 2)
             manifest_models.append(info)
-            print(f"  [FULL {fam} s{seed}] ep={ep_fam} guardado en {ckpt_path.name} ({info['size_mb']} MB, {info['seconds']}s)", flush=True)
-            seed_preds.append(clip_physical(predict_model(model, data["Wte"], data["hte"], device)))
-        fam_test_preds.append(clip_physical(np.mean(seed_preds, axis=0)))
+            print(f"  [FULL {fam} s{seed}] ep={ep_fam} ({info['size_mb']} MB, {info['seconds']}s)", flush=True)
 
-    P_final = blend_predictions(fam_test_preds, weights_per_var)
+            if fam == "resunet":
+                seed_preds.append(predict_multistep_tta(model, data["Wte"], data["hte"], data["tte"], te_idx, device))
+                # Fine-tune 00 UTC desde cada semilla de resunet
+                spec00 = finetune_00utc_specialist(model, data, all_idx, device, epochs=12, lr=2.5e-4)
+                ckpt00 = output_dir / f"resunet_00utc_seed{seed}.pt"
+                torch.save(spec00.state_dict(), ckpt00)
+                resunet_00_preds.append(clip_physical(predict_model(spec00, data["Wte"], data["hte"], device)))
+            elif fam == "wind_spec":
+                seed_preds.append(predict_model(model, data["Wte"], data["hte"], device))
+            else:
+                seed_preds.append(clip_physical(predict_model(model, data["Wte"], data["hte"], device)))
+
+        arr = np.mean(seed_preds, axis=0).astype(np.float32)
+        fam_test_preds[fam] = arr if fam == "wind_spec" else clip_physical(arr)
+
+    # Ridge dedicado 00 UTC sobre 100% de train
+    idx00_all = all_idx[data["htr"] == 0]
+    clim_all = compute_climatology(data["Ytr"], data["ttr"])
+    if len(idx00_all) >= 12:
+        ridge00 = SynopticPixelRidge(n_pca=16, alpha_frac=0.18).fit(
+            data["Wtr"][idx00_all], data["Ytr"][idx00_all], data["htr"][idx00_all], data["grid"], clim_all
+        )
+        ridge00.save(output_dir / "ridge_00utc_full.npz")
+        p_te_00_rid = clip_physical(ridge00.predict(data["Wte"], data["hte"], data["grid"]))
+    else:
+        p_te_00_rid = fam_test_preds["ridge"]
+
+    p_te_00_res = clip_physical(np.mean(resunet_00_preds, axis=0))
+    P_base = blend_by_dict(fam_test_preds, weights)
+    P_final = apply_00utc_blend(P_base, p_te_00_res, p_te_00_rid, data["hte"], weights_00)
     assert np.isfinite(P_final).all(), "Predicción final contiene NaN o Inf!"
 
     sample = pd.read_csv(data["sample_path"])
@@ -608,29 +850,29 @@ def train_full_and_submit(
     sha256 = hashlib.sha256(submission_path.read_bytes()).hexdigest()
 
     manifest = {
-        "version": "v4.2-multifamily",
+        "version": "v4.3-fluid-wind-00utc-tta",
         "families": list(families),
         "seeds": list(seeds),
         "epochs_per_family": epochs_per_family,
-        "fast_cpu": fast_cpu,
-        "weights_per_var": weights_per_var,
+        "weights": weights,
+        "weights_00utc": weights_00,
         "models": manifest_models,
         "submission": str(submission_path),
         "rows": int(len(sub)),
         "sha256": sha256,
     }
-    (output_dir / "manifest_v4.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (output_dir / "manifest_v4_3.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"\nSubmission generada: {submission_path} ({len(sub)} filas, SHA-256={sha256[:16]}...)", flush=True)
     return manifest
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="ApuCast v4.2 Multi-Family Downscaling Pipeline")
+    parser = argparse.ArgumentParser(description="ApuCast v4.3 Pipeline")
     parser.add_argument("--mode", choices=("validate", "train_full", "all"), default="all")
     parser.add_argument("--data-dir", type=Path, default=None)
-    parser.add_argument("--output", type=Path, default=Path("models/v4"))
-    parser.add_argument("--submission", type=Path, default=Path("submission_v4.csv"))
-    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=("resunet", "fno", "convgru", "lgbm", "ridge"))
+    parser.add_argument("--output", type=Path, default=Path("models/v4_3"))
+    parser.add_argument("--submission", type=Path, default=Path("v4_3_fluid_wind_00utc_tta.csv"))
+    parser.add_argument("--families", nargs="+", default=list(FAMILIES), choices=FAMILIES)
     parser.add_argument("--epochs", type=int, default=28)
     parser.add_argument("--patience", type=int, default=6)
     parser.add_argument("--backtest-seeds", type=int, default=1)
@@ -649,8 +891,10 @@ def main() -> None:
     final_seeds = tuple(range(args.final_seeds))
     families = tuple(args.families)
 
-    weights_per_var = {v: [1.0 / len(families)] * len(families) for v in VARS}
+    weights = {v: {f: 1.0 / len(families) for f in families if f != "wind_spec" or v in ("U", "V")} for v in VARS}
+    weights_00 = {v: [0.6, 0.3, 0.1] for v in VARS}
     epochs_per_family: dict[str, int] | int = args.epochs
+
     if args.mode in ("validate", "all"):
         bt = run_backtest(
             data=data,
@@ -664,14 +908,16 @@ def main() -> None:
             device=device,
             fast_cpu=fast_cpu,
         )
-        weights_per_var = bt["global_weights"]
+        weights = bt["global_weights"]
+        weights_00 = bt["global_weights_00utc"]
         epochs_per_family = bt["optimal_epochs_per_family"]
-        print("\n=== Resumen Backtest v4.2 ===")
-        print("Media por familia :", bt["mean_proxy_score_per_family"])
-        print("Media mezcla unif.:", bt["mean_proxy_uniform"])
-        print("Media mezcla cal. :", bt["mean_proxy_calibrated"])
-        print("Épocas óptimas    :", epochs_per_family)
-        print("Pesos calibrados  :", json.dumps(weights_per_var, indent=2))
+        print("\n=== Resumen Backtest v4.3 ===")
+        print("Media mezcla base     :", bt["mean_proxy_base"])
+        print("Media mezcla +00UTC   :", bt["mean_proxy_con_00utc"])
+        print("Épocas óptimas        :", epochs_per_family)
+        print("Tabla LOFO (aporte)   :", json.dumps(bt["lofo_aportes"], indent=2))
+        print("Pesos globales        :", json.dumps(weights, indent=2))
+        print("Pesos 00 UTC          :", json.dumps(weights_00, indent=2))
 
     if args.mode in ("train_full", "all"):
         train_full_and_submit(
@@ -681,7 +927,8 @@ def main() -> None:
             epochs_per_family=epochs_per_family,
             batch_size=args.batch_size,
             lr=args.lr,
-            weights_per_var=weights_per_var,
+            weights=weights,
+            weights_00=weights_00,
             output_dir=args.output,
             submission_path=args.submission,
             device=device,

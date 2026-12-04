@@ -1,7 +1,7 @@
-"""ApuCast v4.2: Ingeniería de features físicos, ciclo diurno 24h y persistencia.
+"""ApuCast v4.3: Features físicos 24h + dinámica de fluidos sinóptica en la caja 17x13.
 
 100% basado en la data oficial de la competencia (train.npz, test.npz, static.npz)
-y 100% compatible con gfs_forecast.py (Open-Meteo) para el producto final.
+y 100% compatible con gfs_forecast.py (Open-Meteo).
 """
 
 from __future__ import annotations
@@ -14,19 +14,16 @@ import torch.nn.functional as F
 VARS = ("RH", "T", "U", "V")
 UNITS = ("%", "K", "m/s", "m/s")
 
-# Ventana temporal de 12 pasos cubriendo ciclo completo de 24h + persistencia ayer (t-24)
-# 100% legal: GFS es entrada de pronóstico disponible en test.npz (792h) y Open-Meteo.
+# Ventana temporal de 12 pasos (ciclo 24h + persistencia ayer t-24)
 LAGS = (-24, -12, -6, -3, -2, -1, 0, 1, 2, 3, 6, 12)
 CENTER_IDX = LAGS.index(0)
 
 
 def extract_hours(times: np.ndarray) -> np.ndarray:
-    """Extrae la hora UTC (0..23) de timestamps 'YYYYMMDDHH'."""
     return np.array([int(str(k)[-2:]) for k in times], dtype=np.int64)
 
 
 def compute_climatology(Y: np.ndarray, times: np.ndarray) -> np.ndarray:
-    """Climatología horaria (24, 70, 35, 4) sobre las horas de entrenamiento."""
     h = extract_hours(times)
     clim = np.empty((24,) + Y.shape[1:], dtype=np.float32)
     global_mean = Y.mean(axis=0, dtype=np.float64).astype(np.float32)
@@ -37,10 +34,6 @@ def compute_climatology(Y: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 
 def build_centered_windows(X: np.ndarray, times: np.ndarray, lags: tuple[int, ...] = LAGS) -> np.ndarray:
-    """Construye ventanas temporales de 12 pasos (N, len(lags), 17, 13, 4).
-
-    Si falta una hora por un hueco o borde, toma la hora disponible más cercana hacia t.
-    """
     ts = pd.to_datetime([str(k) for k in times], format="%Y%m%d%H")
     pos = {k: i for i, k in enumerate(ts)}
     n = len(X)
@@ -62,12 +55,31 @@ def build_centered_windows(X: np.ndarray, times: np.ndarray, lags: tuple[int, ..
     return out
 
 
+def build_neighbor_indices(times: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Para cada índice i, devuelve (idx_prev, idx_next) para t-1 y t+1 (con fallback a i).
+
+    Respeta el borde de reinicio WRF a las 00 UTC: no enlaza 23 UTC -> 00 UTC en TTA.
+    """
+    ts = pd.to_datetime([str(k) for k in times], format="%Y%m%d%H")
+    pos = {k: i for i, k in enumerate(ts)}
+    n = len(times)
+    prev_idx = np.arange(n, dtype=np.int64)
+    next_idx = np.arange(n, dtype=np.int64)
+    for i, k in enumerate(ts):
+        p = pos.get(k - pd.Timedelta(hours=1), None)
+        nx = pos.get(k + pd.Timedelta(hours=1), None)
+        if p is not None:
+            prev_idx[i] = p
+        if nx is not None:
+            next_idx[i] = nx
+    return prev_idx, next_idx
+
+
 def build_sampling_grid(static_npz) -> np.ndarray:
-    """Construye la grilla normalizada [-1, 1] para F.grid_sample (1, 70, 35, 2)."""
-    glat = static_npz["gfs_lats"]  # (17,) fila 0 = norte
-    glon = static_npz["gfs_lons"]  # (13,) col 0 = oeste
-    wlat = static_npz["wrf_lats"]  # (70,) fila 0 = sur
-    wlon = static_npz["wrf_lons"]  # (35,) col 0 = oeste
+    glat = static_npz["gfs_lats"]
+    glon = static_npz["gfs_lons"]
+    wlat = static_npz["wrf_lats"]
+    wlon = static_npz["wrf_lons"]
     LAT, LON = np.meshgrid(wlat, wlon, indexing="ij")
     gy = (LAT - glat[0]) / (glat[-1] - glat[0]) * 2.0 - 1.0
     gx = (LON - glon[0]) / (glon[-1] - glon[0]) * 2.0 - 1.0
@@ -83,7 +95,7 @@ def _box_blur_2d(arr: np.ndarray, kernel: int) -> np.ndarray:
 
 
 def build_topographic_features(static_npz) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Genera 12 canales físicos estáticos (12, 70, 35) a partir de static.npz."""
+    """12 canales físicos estáticos (12, 70, 35) desde static.npz."""
     dem = static_npz["dem"].astype(np.float32)
     wlat = static_npz["wrf_lats"].astype(np.float32)
     wlon = static_npz["wrf_lons"].astype(np.float32)
@@ -91,8 +103,6 @@ def build_topographic_features(static_npz) -> tuple[np.ndarray, np.ndarray, np.n
     dz_dy, dz_dx = np.gradient(dem)
     slope = np.sqrt(dz_dx ** 2 + dz_dy ** 2 + 1e-6)
     aspect = np.arctan2(dz_dy, dz_dx)
-    sin_asp = np.sin(aspect)
-    cos_asp = np.cos(aspect)
 
     tpi3 = dem - _box_blur_2d(dem, 3)
     tpi7 = dem - _box_blur_2d(dem, 7)
@@ -112,8 +122,8 @@ def build_topographic_features(static_npz) -> tuple[np.ndarray, np.ndarray, np.n
             _std(dz_dx),
             _std(dz_dy),
             _std(slope),
-            sin_asp.astype(np.float32),
-            cos_asp.astype(np.float32),
+            np.sin(aspect).astype(np.float32),
+            np.cos(aspect).astype(np.float32),
             _std(tpi3),
             _std(tpi7),
             _std(tpi15),
@@ -125,13 +135,10 @@ def build_topographic_features(static_npz) -> tuple[np.ndarray, np.ndarray, np.n
     ).astype(np.float32)
 
     grad_scale = float(np.sqrt(np.mean(dz_dx ** 2 + dz_dy ** 2)) + 1e-6)
-    dz_dx_u = (dz_dx / grad_scale).astype(np.float32)
-    dz_dy_u = (dz_dy / grad_scale).astype(np.float32)
-    return topo, dz_dx_u, dz_dy_u
+    return topo, (dz_dx / grad_scale).astype(np.float32), (dz_dy / grad_scale).astype(np.float32)
 
 
 def compute_dewpoint_proxy(T_k: torch.Tensor, RH_pct: torch.Tensor) -> torch.Tensor:
-    """Punto de rocío aproximado (K) mediante fórmula de Magnus."""
     T_c = T_k - 273.15
     rh = torch.clamp(RH_pct, 1.0, 100.0) / 100.0
     a, b = 17.625, 243.04
@@ -140,17 +147,59 @@ def compute_dewpoint_proxy(T_k: torch.Tensor, RH_pct: torch.Tensor) -> torch.Ten
     return td_c + 273.15
 
 
-def interpolate_gfs_to_wrf(
-    X_raw: torch.Tensor,
-    grid: torch.Tensor,
-    mode: str = "bilinear",
-) -> torch.Tensor:
-    """Interpola X_raw (B, 17, 13, 4) a la grilla WRF (B, 70, 35, 4)."""
+def interpolate_gfs_to_wrf(X_raw: torch.Tensor, grid: torch.Tensor, mode: str = "bilinear") -> torch.Tensor:
     B = X_raw.shape[0]
     x_chw = X_raw.permute(0, 3, 1, 2)
     g = grid.expand(B, -1, -1, -1)
     fine = F.grid_sample(x_chw, g, mode=mode, align_corners=True, padding_mode="border")
     return fine.permute(0, 2, 3, 1)
+
+
+def _spatial_grad_coarse(field_bhw: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Gradientes (df/dx_east, df/dy_north) sobre la grilla GFS 17x13 (fila 0 = norte, col 0 = oeste)."""
+    f = field_bhw.unsqueeze(1)  # (B, 1, 17, 13)
+    fp = F.pad(f, (1, 1, 1, 1), mode="replicate")
+    # dx (oeste -> este): col+1 - col-1
+    df_dx = 0.5 * (fp[:, 0, 1:-1, 2:] - fp[:, 0, 1:-1, :-2])
+    # dy (sur -> norte): como fila 0 = norte, norte es row-1 y sur es row+1
+    df_dy = 0.5 * (fp[:, 0, :-2, 1:-1] - fp[:, 0, 2:, 1:-1])
+    return df_dx, df_dy
+
+
+def compute_synoptic_fluid_maps(
+    x_t_coarse: torch.Tensor,
+    mu_x: torch.Tensor,
+    sd_x: torch.Tensor,
+) -> torch.Tensor:
+    """Calcula 6 campos de dinámica de fluidos sobre toda la grilla GFS 17x13 (B, 6, 17, 13).
+
+    Canales:
+      0: Divergencia del viento: dU/dx + dV/dy
+      1: Vorticidad (rotacional): dV/dx - dU/dy
+      2: Gradiente térmico zonal: dT/dx (brisas costa-cordillera)
+      3: Gradiente térmico meridional: dT/dy
+      4: Advección térmica: -(U*dT/dx + V*dT/dy) (llegada de frentes fríos/cálidos)
+      5: Advección de humedad: -(U*dRH/dx + V*dRH/dy) (entrada de humedad Pacífico/Amazonía)
+    """
+    rh = x_t_coarse[..., 0]
+    temp = x_t_coarse[..., 1]
+    u = x_t_coarse[..., 2]
+    v = x_t_coarse[..., 3]
+
+    wind_sd = 0.5 * (sd_x[2] + sd_x[3]) + 1e-6
+    du_dx, du_dy = _spatial_grad_coarse(u)
+    dv_dx, dv_dy = _spatial_grad_coarse(v)
+    dt_dx, dt_dy = _spatial_grad_coarse(temp)
+    drh_dx, drh_dy = _spatial_grad_coarse(rh)
+
+    div = (du_dx + dv_dy) / wind_sd
+    vort = (dv_dx - du_dy) / wind_sd
+    gt_x = dt_dx / (sd_x[1] + 1e-6)
+    gt_y = dt_dy / (sd_x[1] + 1e-6)
+    adv_t = -(u * dt_dx + v * dt_dy) / (wind_sd * (sd_x[1] + 1e-6))
+    adv_rh = -(u * drh_dx + v * drh_dy) / (wind_sd * (sd_x[0] + 1e-6))
+
+    return torch.stack([div, vort, gt_x, gt_y, adv_t, adv_rh], dim=1)  # (B, 6, 17, 13)
 
 
 def compute_dynamic_physics_maps(
@@ -160,22 +209,11 @@ def compute_dynamic_physics_maps(
     dz_dy_u: torch.Tensor,
     mu_x: torch.Tensor,
     sd_x: torch.Tensor,
-) -> tuple[torch.Tensor, torch.Tensor]:
-    """Calcula gfs_t_fine (B, 70, 35, 4) y 21 mapas físicos dinámicos (B, 21, 70, 35).
-
-    Canales dinámicos (21):
-      - GFS interpolado normalizado en t (4)
-      - Tendencia pasada GFS(t) - GFS(t-3) normalizada (4)
-      - Tendencia futura GFS(t+3) - GFS(t) normalizada (4)
-      - Velocidad del viento |V| (1)
-      - Elevación orográfica U*dz/dx + V*dz/dy (1)
-      - Encajonamiento tangencial U*(-dz/dy) + V*dz/dx (1)
-      - Punto de rocío normalizado (1)
-      - Amplitud térmica diurna 24h (proxy cielo despejado/heladas) (1)
-      - Anomalía térmica vs media 24h: T(t) - T_mean_24h (1)
-      - Anomalía humedad vs media 24h: RH(t) - RH_mean_24h (1)
-      - Frente térmico 24h: T(t) - T(t-24) (1)
-      - Cambio velocidad viento 24h: |V(t)| - |V(t-24)| (1)
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Devuelve:
+      - gfs_t_fine (B, 70, 35, 4)
+      - syn_coarse (B, 6, 17, 13) dinámica de fluidos sinóptica
+      - dyn_fine   (B, 27, 70, 35) = 21 mapas físicos 24h + 6 mapas sinópticos interpolados
     """
     idx_m24 = LAGS.index(-24)
     idx_m3 = LAGS.index(-3)
@@ -186,21 +224,28 @@ def compute_dynamic_physics_maps(
     gfs_p3 = interpolate_gfs_to_wrf(x_win_raw[:, idx_p3], grid)
     gfs_m24 = interpolate_gfs_to_wrf(x_win_raw[:, idx_m24], grid)
 
-    # Estadísticas 24h sobre la ventana coarse (rápido) e interpolación a 70x35
-    # Usamos todos los pasos excepto t-24 (de -12 a +12 = 24 horas centradas en t)
-    win24 = x_win_raw[:, 1:]  # (B, 11, 17, 13, 4)
+    syn_coarse = compute_synoptic_fluid_maps(x_win_raw[:, CENTER_IDX], mu_x, sd_x)  # (B, 6, 17, 13)
+    B = x_win_raw.shape[0]
+    syn_fine = F.grid_sample(
+        syn_coarse,
+        grid.expand(B, -1, -1, -1),
+        mode="bilinear",
+        align_corners=True,
+        padding_mode="border",
+    )  # (B, 6, 70, 35)
+
+    win24 = x_win_raw[:, 1:]
     t24_range_c = win24[..., 1].max(dim=1).values - win24[..., 1].min(dim=1).values
     t24_mean_c = win24[..., 1].mean(dim=1)
     rh24_mean_c = win24[..., 0].mean(dim=1)
-    stats_c = torch.stack([t24_range_c, t24_mean_c, rh24_mean_c], dim=-1)  # (B, 17, 13, 3)
-    B = x_win_raw.shape[0]
+    stats_c = torch.stack([t24_range_c, t24_mean_c, rh24_mean_c], dim=-1)
     stats_f = F.grid_sample(
         stats_c.permute(0, 3, 1, 2),
         grid.expand(B, -1, -1, -1),
         mode="bilinear",
         align_corners=True,
         padding_mode="border",
-    ).permute(0, 2, 3, 1)  # (B, 70, 35, 3)
+    ).permute(0, 2, 3, 1)
 
     rh, temp, u, v = gfs_t[..., 0], gfs_t[..., 1], gfs_t[..., 2], gfs_t[..., 3]
     u24, v24 = gfs_m24[..., 2], gfs_m24[..., 3]
@@ -212,30 +257,19 @@ def compute_dynamic_physics_maps(
 
     ws_now = torch.sqrt(u * u + v * v + 1e-4)
     ws_m24 = torch.sqrt(u24 * u24 + v24 * v24 + 1e-4)
-    wind_speed = ws_now / wind_sd
-    oro_lift = (u * dz_dx_u + v * dz_dy_u) / wind_sd
-    valley_chan = (u * (-dz_dy_u) + v * dz_dx_u) / wind_sd
-    dew_p = (compute_dewpoint_proxy(temp, rh) - mu_x[1]) / (sd_x[1] + 1e-6)
-
-    t_diurnal_range = stats_f[..., 0] / (sd_x[1] + 1e-6)
-    t_anom_24h = (temp - stats_f[..., 1]) / (sd_x[1] + 1e-6)
-    rh_anom_24h = (rh - stats_f[..., 2]) / (sd_x[0] + 1e-6)
-    t_pers_24h = (temp - gfs_m24[..., 1]) / (sd_x[1] + 1e-6)
-    ws_pers_24h = (ws_now - ws_m24) / wind_sd
-
     extras = torch.stack(
         [
-            wind_speed,
-            oro_lift,
-            valley_chan,
-            dew_p,
-            t_diurnal_range,
-            t_anom_24h,
-            rh_anom_24h,
-            t_pers_24h,
-            ws_pers_24h,
+            ws_now / wind_sd,
+            (u * dz_dx_u + v * dz_dy_u) / wind_sd,
+            (u * (-dz_dy_u) + v * dz_dx_u) / wind_sd,
+            (compute_dewpoint_proxy(temp, rh) - mu_x[1]) / (sd_x[1] + 1e-6),
+            stats_f[..., 0] / (sd_x[1] + 1e-6),
+            (temp - stats_f[..., 1]) / (sd_x[1] + 1e-6),
+            (rh - stats_f[..., 2]) / (sd_x[0] + 1e-6),
+            (temp - gfs_m24[..., 1]) / (sd_x[1] + 1e-6),
+            (ws_now - ws_m24) / wind_sd,
         ],
         dim=-1,
-    )  # (B, 70, 35, 9)
-    full = torch.cat([gfs_norm, d_past, d_fut, extras], dim=-1)  # (B, 70, 35, 21)
-    return gfs_t, full.permute(0, 3, 1, 2)
+    )
+    dyn21 = torch.cat([gfs_norm, d_past, d_fut, extras], dim=-1).permute(0, 3, 1, 2)  # (B, 21, 70, 35)
+    return gfs_t, syn_coarse, torch.cat([dyn21, syn_fine], dim=1)  # (B, 27, 70, 35)
