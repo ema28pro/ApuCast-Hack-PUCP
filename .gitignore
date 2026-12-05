@@ -19,3 +19,7 @@ venv/
 .env
 kaggle.json
 others/
+
+# Submissions y artefactos locales
+submissions/
+experiments/
