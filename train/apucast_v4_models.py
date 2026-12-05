@@ -597,11 +597,13 @@ class WindSpecialistNet(BaseApuCastV4):
 
 
 # ---------------------------------------------------------------------------
-# Familia 5: SynopticPixelRidge (incluye modo dedicado a 00 UTC)
+# Familia 5: SynopticPixelRidge (Kernel regional multi-escala + PCA sinóptico)
 # ---------------------------------------------------------------------------
 
 class SynopticPixelRidge:
-    def __init__(self, n_pca: int = 24, alpha_frac: float = 0.08):
+    """Transferencia lineal regularizada por píxel con contexto local + regional suavizado + PCA."""
+
+    def __init__(self, n_pca: int = 32, alpha_frac: float = 0.08):
         self.n_pca = n_pca
         self.alpha_frac = alpha_frac
         self.pca_mean: np.ndarray | None = None
@@ -619,14 +621,25 @@ class SynopticPixelRidge:
             w_sub = W[s : s + 128]
             parts = []
             for li in lag_indices:
-                x = torch.from_numpy(w_sub[:, li]).permute(0, 3, 1, 2)
+                x = torch.from_numpy(w_sub[:, li]).permute(0, 3, 1, 2)  # (B, 4, 17, 13)
                 fine = F.grid_sample(x, grid_t.expand(len(x), -1, -1, -1), align_corners=True, padding_mode="border")
                 parts.append(fine.flatten(2).permute(0, 2, 1).numpy())
+                if li == CENTER_IDX:
+                    # Kernel regional 3x3 suavizado + anomalía local respecto al entorno regional
+                    xp = F.pad(x, (1, 1, 1, 1), mode="replicate")
+                    reg = F.avg_pool2d(xp, kernel_size=3, stride=1)
+                    reg_f = F.grid_sample(reg, grid_t.expand(len(x), -1, -1, -1), align_corners=True, padding_mode="border")
+                    parts.append(reg_f.flatten(2).permute(0, 2, 1).numpy())
+                    parts.append((fine - reg_f).flatten(2).permute(0, 2, 1).numpy())
             chunks.append(np.concatenate(parts, axis=-1))
         return np.concatenate(chunks, axis=0).astype(np.float32)
 
     def _build_shared(self, W: np.ndarray, hours: np.ndarray, fit_pca: bool = False) -> np.ndarray:
-        flat = W[:, CENTER_IDX].reshape(len(W), -1).astype(np.float64)
+        # Combina campo en t y tendencia (t - t-3) para PCA sinóptico más informativo
+        flat = np.concatenate(
+            [W[:, CENTER_IDX].reshape(len(W), -1), (W[:, CENTER_IDX] - W[:, LAG_M3_IDX]).reshape(len(W), -1)],
+            axis=1,
+        ).astype(np.float64)
         if fit_pca:
             self.pca_mean = flat.mean(axis=0, keepdims=True)
             centered = flat - self.pca_mean
@@ -701,6 +714,170 @@ class SynopticPixelRidge:
             feat_std=self.feat_std,
             coef=self.coef,
             clim=self.clim,
+        )
+
+
+# ---------------------------------------------------------------------------
+# Familia 6: SectorEOFMLP (Modos espaciales EOF por sector de altitud + MLP residual)
+# ---------------------------------------------------------------------------
+
+class _ResMLP(nn.Module):
+    def __init__(self, in_dim: int, out_dim: int, hid: int = 256, dropout: float = 0.22):
+        super().__init__()
+        self.inp = nn.Sequential(nn.Linear(in_dim, hid), nn.LayerNorm(hid), nn.GELU())
+        self.b1 = nn.Sequential(nn.Linear(hid, hid), nn.LayerNorm(hid), nn.GELU(), nn.Dropout(dropout), nn.Linear(hid, hid))
+        self.b2 = nn.Sequential(nn.Linear(hid, hid), nn.LayerNorm(hid), nn.GELU(), nn.Dropout(dropout), nn.Linear(hid, hid))
+        self.head = nn.Linear(hid, out_dim)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        h = self.inp(x)
+        h = h + 0.3 * self.b1(h)
+        h = h + 0.3 * self.b2(h)
+        return self.head(h)
+
+
+class SectorEOFMLP:
+    """Descompone el dominio 70x35 en 3 sectores de altitud (costa/valle, sierra, alta cordillera),
+    extrae los top-K modos espaciales EOF de cada sector/variable y entrena un MLP residual
+    desde los modos sinópticos PCA del campo GFS multi-hora (~10s en GPU).
+    """
+
+    def __init__(self, n_in_pca: int = 48, n_eof: int = 28, hid: int = 256, epochs: int = 45, seed: int = 42):
+        self.n_in_pca = n_in_pca
+        self.n_eof = n_eof
+        self.hid = hid
+        self.epochs = epochs
+        self.seed = seed
+        self.clim: np.ndarray | None = None
+        self.x_mean: np.ndarray | None = None
+        self.x_comp: np.ndarray | None = None
+        self.f_mu: np.ndarray | None = None
+        self.f_sd: np.ndarray | None = None
+        self.sector_masks: list[np.ndarray] = []
+        self.eofs: list[tuple[int, int, np.ndarray, np.ndarray]] = []  # (sec_i, var_i, basis(K,P_s), scale)
+        self.mlp: _ResMLP | None = None
+
+    def _build_synoptic_features(self, W: np.ndarray, hours: np.ndarray, fit: bool = False) -> np.ndarray:
+        lag_ids = (LAG_M24_IDX, LAG_M3_IDX, CENTER_IDX, LAG_P3_IDX)
+        flat = np.concatenate([W[:, li].reshape(len(W), -1) for li in lag_ids], axis=1).astype(np.float64)
+        if fit:
+            self.x_mean = flat.mean(axis=0, keepdims=True)
+            centered = flat - self.x_mean
+            _, _, vt = np.linalg.svd(centered, full_matrices=False)
+            k = min(self.n_in_pca, vt.shape[0])
+            self.x_comp = vt[:k].T.astype(np.float32)
+        pcs = ((flat - self.x_mean) @ self.x_comp).astype(np.float32)
+        ang1 = 2.0 * np.pi * hours / 24.0
+        ang2 = 4.0 * np.pi * hours / 24.0
+        is_00 = (hours == 0).astype(np.float32)
+        hh = np.column_stack([np.sin(ang1), np.cos(ang1), np.sin(ang2), np.cos(ang2), is_00]).astype(np.float32)
+        feats = np.concatenate([pcs, hh], axis=1)
+        if fit:
+            self.f_mu = feats.mean(axis=0, keepdims=True)
+            self.f_sd = np.clip(feats.std(axis=0, keepdims=True), 1e-4, None)
+        return ((feats - self.f_mu) / self.f_sd).astype(np.float32)
+
+    def fit(
+        self,
+        W: np.ndarray,
+        Y: np.ndarray,
+        hours: np.ndarray,
+        dem_norm: np.ndarray,
+        clim: np.ndarray,
+        device: torch.device,
+        sample_weights: np.ndarray | None = None,
+    ) -> "SectorEOFMLP":
+        torch.manual_seed(self.seed)
+        np.random.seed(self.seed)
+        self.clim = clim.astype(np.float32)
+        X_in = self._build_synoptic_features(W, hours, fit=True)
+
+        # 3 sectores por cuantiles de elevación (costa/valles bajos, sierra media, alta cordillera)
+        flat_dem = dem_norm.reshape(-1)
+        q1, q2 = np.quantile(flat_dem, [1.0 / 3.0, 2.0 / 3.0])
+        self.sector_masks = [
+            flat_dem <= q1,
+            (flat_dem > q1) & (flat_dem <= q2),
+            flat_dem > q2,
+        ]
+
+        anom = (Y - self.clim[hours]).reshape(len(Y), 2450, 4).astype(np.float64)
+        self.eofs = []
+        coeff_blocks = []
+        for s_i, mask in enumerate(self.sector_masks):
+            for v_i in range(4):
+                M = anom[:, mask, v_i]  # (N, P_s)
+                k = min(self.n_eof, M.shape[0] - 1, M.shape[1])
+                _, _, vt = np.linalg.svd(M, full_matrices=False)
+                basis = vt[:k].astype(np.float32)  # (k, P_s)
+                c = (M @ basis.T).astype(np.float32)  # (N, k)
+                sc = float(np.sqrt(np.mean(c ** 2)) + 1e-4)
+                self.eofs.append((s_i, v_i, basis, np.float32(sc)))
+                coeff_blocks.append(c / sc)
+
+        Y_eof = np.concatenate(coeff_blocks, axis=1).astype(np.float32)  # (N, total_eof)
+        self.mlp = _ResMLP(X_in.shape[1], Y_eof.shape[1], hid=self.hid, dropout=0.22).to(device)
+        opt = torch.optim.AdamW(self.mlp.parameters(), lr=2e-3, weight_decay=1e-2)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=self.epochs, eta_min=1e-4)
+
+        X_t = torch.from_numpy(X_in).to(device)
+        Y_t = torch.from_numpy(Y_eof).to(device)
+        W_t = torch.from_numpy(sample_weights.astype(np.float32)).to(device) if sample_weights is not None else None
+        rng = np.random.RandomState(self.seed)
+        order = np.arange(len(X_in))
+        bs = min(64, max(8, len(X_in) // 8))
+
+        self.mlp.train()
+        for _ in range(self.epochs):
+            rng.shuffle(order)
+            for s in range(0, len(order), bs):
+                b = order[s : s + bs]
+                pred = self.mlp(X_t[b])
+                sq = (pred - Y_t[b]).pow(2).mean(dim=1)
+                loss = (sq * W_t[b]).mean() if W_t is not None else sq.mean()
+                opt.zero_grad(set_to_none=True)
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(self.mlp.parameters(), 1.0)
+                opt.step()
+            sched.step()
+        self.mlp.eval()
+        return self
+
+    @torch.inference_mode()
+    def predict(self, W: np.ndarray, hours: np.ndarray, device: torch.device) -> np.ndarray:
+        X_in = self._build_synoptic_features(W, hours, fit=False)
+        X_t = torch.from_numpy(X_in).to(device)
+        self.mlp.eval()
+        preds = []
+        for s in range(0, len(X_t), 256):
+            preds.append(self.mlp(X_t[s : s + 256]).cpu().numpy())
+        Y_eof = np.concatenate(preds, axis=0)
+
+        out = np.zeros((len(W), 2450, 4), dtype=np.float32)
+        col = 0
+        for s_i, v_i, basis, sc in self.eofs:
+            k = basis.shape[0]
+            c = Y_eof[:, col : col + k] * float(sc)
+            out[:, self.sector_masks[s_i], v_i] = c @ basis
+            col += k
+        return out.reshape(len(W), 70, 35, 4) + self.clim[hours]
+
+    def save(self, path) -> None:
+        torch.save(
+            {
+                "state_dict": self.mlp.state_dict(),
+                "in_dim": self.f_mu.shape[1],
+                "out_dim": sum(b.shape[0] for _, _, b, _ in self.eofs),
+                "hid": self.hid,
+                "clim": self.clim,
+                "x_mean": self.x_mean,
+                "x_comp": self.x_comp,
+                "f_mu": self.f_mu,
+                "f_sd": self.f_sd,
+                "sector_masks": self.sector_masks,
+                "eofs": self.eofs,
+            },
+            path,
         )
 
 
