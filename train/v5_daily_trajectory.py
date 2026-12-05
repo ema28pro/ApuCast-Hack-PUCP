@@ -518,6 +518,12 @@ def train_daily_model(
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
+    # Descarta días casi sin datos: pack_into_days los deja en ceros y ese input
+    # basura atraviesa el GRU/atención (la pérdida los enmascara, pero el forward no).
+    # La data oficial tiene días faltantes (21-25 mar, 24-27 abr, 31 may, 22 jun...).
+    trn_d = trn_d[data["tr"]["valid"][trn_d].sum(axis=1) >= 8]
+    assert len(trn_d) > 0, "No quedan días de train con >= 8 horas válidas"
+
     buf = compute_daily_buffers(data, trn_d, device)
     model = DailyTrajectoryUNet(
         grid=buf["grid"],

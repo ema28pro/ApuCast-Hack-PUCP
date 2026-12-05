@@ -203,6 +203,20 @@ def score_by_group(
     return out
 
 
+def audit_gaps(times: np.ndarray) -> dict:
+    """Días faltantes y días parciales (<24h) de una serie horaria."""
+    dates = np.array([str(t)[:8] for t in times])
+    uniq = np.unique(dates)
+    full_range = pd.date_range(uniq.min(), uniq.max(), freq="D").strftime("%Y%m%d").values
+    missing = [d for d in full_range if d not in set(uniq)]
+    partial = {d: int((dates == d).sum()) for d in uniq if (dates == d).sum() < 24}
+    return {
+        "dias_presentes": int(len(uniq)),
+        "dias_faltantes": missing,
+        "dias_parciales_horas": partial,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Diagnóstico de techo y sesgo estacional ApuCast")
     ap.add_argument("--data-dir", type=Path, default=None)
@@ -214,6 +228,7 @@ def main() -> None:
 
     t0 = time.perf_counter()
     tr = np.load(find_data_file("train.npz", args.data_dir))
+    te = np.load(find_data_file("test.npz", args.data_dir))
     st = np.load(find_data_file("static.npz", args.data_dir))
     Xtr, Ytr, ttr = tr["X"].astype(np.float32), tr["Y"].astype(np.float32), tr["times"].astype(str)
     htr = extract_hours(ttr)
@@ -224,7 +239,29 @@ def main() -> None:
     gf_tr = gfs_interp_chunked(Wtr, grid)
     print(f"Data cargada en {time.perf_counter() - t0:.1f}s | train={len(Xtr)}h", flush=True)
 
-    report: dict = {"componentes_por_corte": [], "deriva_estacional": {}, "sample_submission": {}}
+    report: dict = {"componentes_por_corte": [], "deriva_estacional": {}, "sample_submission": {}, "huecos": {}}
+
+    # ------------------------------------------------------------------
+    # Auditoría de huecos (días sin las 24 horas)
+    # ------------------------------------------------------------------
+    report["huecos"] = {
+        "train": audit_gaps(ttr),
+        "test": audit_gaps(te["times"].astype(str)),
+    }
+    print(
+        "Huecos train:",
+        report["huecos"]["train"]["dias_presentes"], "días presentes |",
+        len(report["huecos"]["train"]["dias_faltantes"]), "días faltantes |",
+        len(report["huecos"]["train"]["dias_parciales_horas"]), "días parciales",
+        flush=True,
+    )
+    print(
+        "Huecos test :",
+        report["huecos"]["test"]["dias_presentes"], "días presentes |",
+        len(report["huecos"]["test"]["dias_faltantes"]), "días faltantes |",
+        len(report["huecos"]["test"]["dias_parciales_horas"]), "días parciales",
+        flush=True,
+    )
 
     # ------------------------------------------------------------------
     # sample_submission: ¿qué horas evalúa Kaggle?
