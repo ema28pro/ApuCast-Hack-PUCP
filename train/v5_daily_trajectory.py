@@ -137,6 +137,7 @@ def load_daily_dataset(data_dir: Path | None = None) -> dict:
         "Xtr": Xtr,
         "Ytr": Ytr,
         "ttr": ttr,
+        "Xte": Xte,
         "tte": tte,
         "grid": grid,
         "topo": topo,
