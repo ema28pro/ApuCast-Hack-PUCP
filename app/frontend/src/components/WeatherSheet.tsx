@@ -402,17 +402,17 @@ export default function WeatherSheet({
                         </div>
                       </div>
 
-                      {/* Controles discretos: ES/QU + Escuchar + WhatsApp (imagen + texto) */}
-                      <div className="flex shrink-0 items-center gap-1">
+                      {/* Controles discretos: horizontal en móvil, columna delgada en el borde derecho en PC */}
+                      <div className="flex shrink-0 items-center gap-1 md:flex-col md:items-center md:gap-1">
                         <div
                           role="group"
                           aria-label="Idioma de la alerta"
-                          className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/50 text-[9px] font-semibold"
+                          className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/50 text-[9px] font-semibold md:w-7 md:flex-col"
                         >
                           <button
                             type="button"
                             onClick={() => setBulletinLang("es")}
-                            className={`px-1.5 py-0.5 transition ${
+                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-0.5 ${
                               bulletinLang === "es"
                                 ? "bg-white/20 text-white"
                                 : "text-slate-300/75 hover:text-white"
@@ -423,7 +423,7 @@ export default function WeatherSheet({
                           <button
                             type="button"
                             onClick={() => setBulletinLang("qu")}
-                            className={`px-1.5 py-0.5 transition ${
+                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-0.5 ${
                               bulletinLang === "qu"
                                 ? "bg-cyan-400/30 text-cyan-100"
                                 : "text-slate-300/75 hover:text-white"
@@ -438,7 +438,7 @@ export default function WeatherSheet({
                           onClick={handleSpeak}
                           aria-label={speaking ? "Detener audio" : "Escuchar alerta"}
                           title={speaking ? "Detener audio" : `Escuchar en ${bulletinLang === "qu" ? "Quechua" : "Español"}`}
-                          className={`rounded-lg border p-1 transition ${
+                          className={`flex h-6 w-6 items-center justify-center rounded-lg border transition md:h-7 md:w-7 ${
                             speaking
                               ? "border-cyan-400/60 bg-cyan-500/25 text-cyan-100"
                               : "border-white/15 bg-slate-950/50 text-slate-200 hover:bg-slate-950/80"
@@ -457,7 +457,7 @@ export default function WeatherSheet({
                           disabled={sharing}
                           aria-label="Compartir boletín por WhatsApp"
                           title="Compartir boletín (imagen + texto ES/QU) por WhatsApp"
-                          className="rounded-lg border border-emerald-400/35 bg-emerald-500/20 p-1 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60"
+                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-emerald-400/35 bg-emerald-500/20 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60 md:h-7 md:w-7"
                         >
                           {sharing ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
