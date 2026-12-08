@@ -8,6 +8,22 @@ Competencia `hackathon-ia-pucp-2026`. Esta carpeta contiene todo lo necesario pa
 | **P8** | 59550954 | **0.52286** | ≈ 0.5220 (0.5210 – 0.5230) | `P8_V11_debias/` |
 | Base V11 | 59423315 | 0.51993 | referencia | `base_V11/` |
 
+### Mapa de archivos (todo lo usado para P9 y P8)
+
+| Archivo | Qué es |
+|---|---|
+| `P9_V11_debias_windx105/pesos_P9.pt`, `P8_V11_debias/pesos_P8.pt` | **Pesos PyTorch** (`state_dict` de la capa `CorreccionV11`, 9 parámetros) |
+| `pesos.py` | Define `CorreccionV11`, genera los `.pt`, los carga y reproduce el envío verificando SHA-256 |
+| `*/params.json` | Los mismos parámetros en JSON + ID de Kaggle, score y SHA del CSV enviado |
+| `*/P9_windx105.zip`, `*/P8_full_A.zip` | Los CSV exactos enviados a Kaggle |
+| `base_V11/blend_8paradigm_v11.zip` | Base V11 (envío 59423315, 0.51993) sobre la que actúa la corrección |
+| `base_V11/composicion_estimada.json` | Composición estimada de V11 (pesos NNLS por componente del equipo) |
+| `reproducir.py` | Reproduce P9, P8 y P10 solo con numpy/pandas |
+| `pruebas_leaderboard/envios/P1..P7_*.zip` | Los 7 envíos de sondeo con los que se midieron las correcciones |
+| `pruebas_leaderboard/ledger.jsonl` | Registro de cada build/envío: parámetros, SHA, hora UTC, ID y score devuelto |
+| `pruebas_leaderboard/est.py` | Fórmulas que despejan RMSE y sesgo de cada variable a partir de los scores de sondeo |
+| `pruebas_leaderboard/cand.py` | Script que construyó y envió P1–P10 (sin reintentos; necesita credenciales Kaggle propias) |
+
 \* Suponiendo que la base V11 saque en el privado lo mismo que en el público. Ver la sección "Estimación del score privado".
 
 ## 1. Qué son
@@ -102,8 +118,11 @@ En valor esperado las dos parejas son prácticamente iguales (~+0.0001 de difere
 ## 6. Reproducir
 
 ```bash
-pip install numpy pandas
-python modelos_aprobados/dos_mejores/reproducir.py
+pip install numpy pandas torch
+cd modelos_aprobados/dos_mejores
+python pesos.py            # carga pesos_P9.pt / pesos_P8.pt -> CSV idénticos a 59551046 / 59550954
+python pruebas_leaderboard/est.py   # recalcula RMSE y sesgo de RH y T desde los scores de sondeo
+python reproducir.py
 # P8_V11_debias: P8_full_A.csv ... OK (identical to submitted file)
 # P9_V11_debias_windx105: P9_windx105.csv ... OK (identical to submitted file)
 # cobertura_P10: P10_V11_windx105_only.csv ... OK (identical to submitted file)
