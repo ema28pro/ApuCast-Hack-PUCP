@@ -1,0 +1,50 @@
+"""Backend configuration loaded from environment variables."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+BACKEND_DIR = Path(__file__).resolve().parent
+APP_DIR = BACKEND_DIR.parent
+REPO_ROOT = APP_DIR.parent
+
+
+def _parse_csv(value: str) -> list[str]:
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    return items or ["*"]
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Model & static paths
+    static_npz_path: Path = Path(
+        os.getenv("APUCAST_STATIC_PATH", str(REPO_ROOT / "data" / "static.npz"))
+    )
+    model_path: Path = Path(
+        os.getenv("APUCAST_MODEL_PATH", str(REPO_ROOT / "models" / "v11"))
+    )
+    model_name: str = os.getenv("APUCAST_MODEL_NAME", "ApuCast-v11-3km")
+    v11_max_seeds: int = int(os.getenv("APUCAST_V11_MAX_SEEDS", "1"))
+
+    # Cache & GFS refresh
+    cache_dir: Path = Path(
+        os.getenv("APUCAST_CACHE_DIR", str(BACKEND_DIR / "cache"))
+    )
+    forecast_hours: int = int(os.getenv("APUCAST_FORECAST_HOURS", "48"))
+    refresh_interval_hours: float = float(
+        os.getenv("APUCAST_REFRESH_HOURS", "6.0")
+    )
+    enable_live_gfs: bool = (
+        os.getenv("APUCAST_ENABLE_LIVE_GFS", "true").lower() in {"1", "true", "yes"}
+    )
+
+    # Server & CORS
+    cors_origins: list[str] = field(
+        default_factory=lambda: _parse_csv(os.getenv("APUCAST_CORS_ORIGINS", "*"))
+    )
+    refresh_token: str = os.getenv("APUCAST_REFRESH_TOKEN", "")
+    port: int = int(os.getenv("PORT", "7860"))
+
+
+settings = Settings()
