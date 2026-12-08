@@ -13,6 +13,17 @@ Expone exactamente el contrato DTO del frontend (`MapLibre GL JS` 2D/3D) con res
 | `GET` | `/point?row=35&col=17&hour_index=0` | Serie horaria 48 h (3 km vs GFS 27 km), `Δ` térmico, sensación térmica, `risk_score` y alertas accionables. También acepta `?lat=...&lon=...`. |
 | `POST` | `/refresh` | Fuerza descarga GFS + nueva inferencia (opcionalmente protegido con `APUCAST_REFRESH_TOKEN`). |
 
+## Criterios meteorológicos y fuentes de alertas (`risk_engine.py`)
+
+| Indicador / Alerta | Umbral aplicado | Fuente / Criterio |
+|---|---|---|
+| **Sensación térmica** | `T ≤ 10 °C` y viento `> 4.8 km/h` | Fórmula estándar **NWS-NOAA / Environment Canada** (Wind Chill). |
+| **Helada / enfriamiento** | `≤ 2 °C` (moderado), `≤ 0 °C` (alto), `≤ -3 °C` (extremo) | **SENAMHI Perú** (helada meteorológica `≤ 0 °C`; riesgo agrometeorológico depende del cultivo; `-3 °C` criterio operativo severo). |
+| **Viento en ladera/quebrada** | `≥ 29 km/h` (moderado), `≥ 39 km/h` (alto), `≥ 50 km/h` (extremo) | **Escala Beaufort (OMM/WMO)**: Fuerza 5 (*brisa fresca*), Fuerza 6 (*viento fuerte*), Fuerza 7 (*viento muy fuerte*). |
+| **Riesgo de rancha (*P. infestans*)** | `T_min ≥ 10 °C` **y** `≥ 6 h` con `RH ≥ 90%` en bloque de 24 h | **Criterio Hutton** (James Hutton Institute) adaptado a serie horaria; evita falsos positivos en noches heladas de alta montaña. |
+| **Neblina / baja visibilidad** | `RH ≥ 90%` (moderado), `≥ 95%` (alto) | Criterio operativo de saturación cercana al punto de rocío (solo visibilidad, sin mezclar con rancha). |
+| **Índice de riesgo compuesto (`0–100`)** | Dominante + `0.25 ×` secundarios | **Índice heurístico propio del equipo (ApuCast)** diseñado para visualizar riesgo multi-amenaza en el mapa de calor. |
+
 ## Estructura del backend (2 carpetas independientes)
 
 ```text
