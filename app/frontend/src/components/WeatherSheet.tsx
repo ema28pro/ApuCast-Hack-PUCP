@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -8,16 +8,27 @@ import {
   Droplets,
   Loader2,
   MapPin,
+  MessageCircle,
   Minus,
   Moon,
   ShieldCheck,
   Snowflake,
   Sun,
   Thermometer,
+  Volume2,
+  VolumeX,
   Wind,
 } from "lucide-react";
 import type { OpenMeteoPointForecast } from "../services/openMeteoClient";
 import type { AlertItemDTO, PointForecastDTO, RiskLevel } from "../types/api";
+import {
+  buildSpanishSpokenText,
+  shareBulletinToWhatsApp,
+  speakBulletin,
+  stopSpeaking,
+  translateAlertToQuechua,
+  type BulletinLang,
+} from "../utils/agroBulletin";
 import { LAYER_SCALES, legendGradient } from "../utils/colorScales";
 
 export interface WeatherSheetProps {
@@ -83,6 +94,15 @@ export default function WeatherSheet({
   onToggleMinimize,
 }: WeatherSheetProps) {
   const [expanded, setExpanded] = useState(false);
+  const [bulletinLang, setBulletinLang] = useState<BulletinLang>("es");
+  const [speaking, setSpeaking] = useState(false);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    stopSpeaking();
+    setSpeaking(false);
+    return () => stopSpeaking();
+  }, [point?.nearest_landmark, hourIndex]);
 
   const isOutside = !point && (outsideForecast !== null || outsideLoading);
   const activeHourly3km = point?.hourly[hourIndex] ?? point?.hourly[0] ?? null;
@@ -326,20 +346,130 @@ export default function WeatherSheet({
                 </div>
               )}
 
-              {/* Alerta principal en lenguaje claro (compacta en móvil si está contraído) */}
-              {mainAlert && (
-                <div
-                  className={`mt-1.5 flex items-start gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] md:mt-2.5 md:gap-2 md:rounded-2xl md:px-3 md:py-2 md:text-xs ${alertBannerStyle(
-                    mainAlert.level,
-                  )}`}
-                >
-                  <span className="mt-0.5">{alertIcon(mainAlert)}</span>
-                  <div className={`min-w-0 leading-snug ${expanded ? "" : "line-clamp-1 md:line-clamp-none"}`}>
-                    <span className="font-semibold">{mainAlert.title}: </span>
-                    <span className="opacity-90">{mainAlert.action}</span>
+              {/* Alerta principal en lenguaje claro + ES/QU + Audio + WhatsApp (imagen + texto) */}
+              {mainAlert && (() => {
+                const qu = translateAlertToQuechua(
+                  mainAlert,
+                  point.nearest_landmark,
+                  activeHourly3km.temp_c,
+                  activeHourly3km.wind_kmh,
+                  activeHourly3km.rh_pct,
+                );
+                const displayTitle = bulletinLang === "qu" ? qu.title : mainAlert.title;
+                const displayAction = bulletinLang === "qu" ? qu.action : mainAlert.action;
+
+                const handleSpeak = () => {
+                  if (speaking) {
+                    stopSpeaking();
+                    setSpeaking(false);
+                    return;
+                  }
+                  const spoken =
+                    bulletinLang === "qu"
+                      ? qu.spokenText
+                      : buildSpanishSpokenText(
+                          mainAlert,
+                          point.nearest_landmark,
+                          activeHourly3km.temp_c,
+                          activeHourly3km.wind_kmh,
+                          activeHourly3km.rh_pct,
+                        );
+                  speakBulletin(spoken, bulletinLang, setSpeaking);
+                };
+
+                const handleShareWhatsApp = async () => {
+                  if (sharing) return;
+                  setSharing(true);
+                  try {
+                    await shareBulletinToWhatsApp(point, hourIndex);
+                  } finally {
+                    setSharing(false);
+                  }
+                };
+
+                return (
+                  <div
+                    className={`mt-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] md:mt-2.5 md:rounded-2xl md:px-3 md:py-2 md:text-xs ${alertBannerStyle(
+                      mainAlert.level,
+                    )}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 items-start gap-1.5 md:gap-2">
+                        <span className="mt-0.5">{alertIcon(mainAlert)}</span>
+                        <div className={`min-w-0 leading-snug ${expanded ? "" : "line-clamp-1 md:line-clamp-none"}`}>
+                          <span className="font-semibold">{displayTitle}: </span>
+                          <span className="opacity-90">{displayAction}</span>
+                        </div>
+                      </div>
+
+                      {/* Controles discretos: ES/QU + Escuchar + WhatsApp (imagen + texto) */}
+                      <div className="flex shrink-0 items-center gap-1">
+                        <div
+                          role="group"
+                          aria-label="Idioma de la alerta"
+                          className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/50 text-[9px] font-semibold"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setBulletinLang("es")}
+                            className={`px-1.5 py-0.5 transition ${
+                              bulletinLang === "es"
+                                ? "bg-white/20 text-white"
+                                : "text-slate-300/75 hover:text-white"
+                            }`}
+                          >
+                            ES
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBulletinLang("qu")}
+                            className={`px-1.5 py-0.5 transition ${
+                              bulletinLang === "qu"
+                                ? "bg-cyan-400/30 text-cyan-100"
+                                : "text-slate-300/75 hover:text-white"
+                            }`}
+                          >
+                            QU
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleSpeak}
+                          aria-label={speaking ? "Detener audio" : "Escuchar alerta"}
+                          title={speaking ? "Detener audio" : `Escuchar en ${bulletinLang === "qu" ? "Quechua" : "Español"}`}
+                          className={`rounded-lg border p-1 transition ${
+                            speaking
+                              ? "border-cyan-400/60 bg-cyan-500/25 text-cyan-100"
+                              : "border-white/15 bg-slate-950/50 text-slate-200 hover:bg-slate-950/80"
+                          }`}
+                        >
+                          {speaking ? (
+                            <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => void handleShareWhatsApp()}
+                          disabled={sharing}
+                          aria-label="Compartir boletín por WhatsApp"
+                          title="Compartir boletín (imagen + texto ES/QU) por WhatsApp"
+                          className="rounded-lg border border-emerald-400/35 bg-emerald-500/20 p-1 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60"
+                        >
+                          {sharing ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                          ) : (
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Tira horizontal de próximas horas (4 visibles + scroll horizontal estilizado) */}
               <div className="mt-1.5 md:mt-3">
