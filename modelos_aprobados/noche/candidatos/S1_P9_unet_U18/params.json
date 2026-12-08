@@ -1,0 +1,32 @@
+{
+ "name": "S1_P9_unet_U18",
+ "zip": "S1_P9_unet_U18/S1_P9_unet_U18.zip",
+ "csv_sha256": "b592eca104207a18c60dc10ab7e0fdff86cb83dc53610fb52027809c790dc809",
+ "base": "P9 (59551046, public 0.52406)",
+ "weights_non00": {
+  "U": {
+   "P9": 0.82,
+   "UNet": 0.18
+  }
+ },
+ "rmsd_vs_P9_non00": [
+  0.0,
+  0.0,
+  0.1054,
+  0.0
+ ],
+ "round": 1,
+ "step": 1,
+ "changes_only": "U",
+ "alpha_unet": 0.18,
+ "expected_gain_step": {
+  "pessimistic": 0.00032,
+  "central": 0.00085,
+  "optimistic": 0.00136
+ },
+ "expected_public_score": {
+  "pessimistic": 0.52438,
+  "central": 0.52491,
+  "optimistic": 0.52542
+ }
+}

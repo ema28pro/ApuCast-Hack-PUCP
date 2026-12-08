@@ -1,0 +1,28 @@
+model_id,family,utc,O1,O2,O3,rmse_O3_RH,rmse_O3_T,rmse_O3_U,rmse_O3_V,has_test,notes
+B00_gfs_interp,baseline,2026-12-08 14:54,-0.09787,-0.1232,-0.13252,15.07155,3.6653,2.48145,2.5766,True,GFS bilinear + mean residual per pixel-hour
+B01_gfs_pixelhour_bias,baseline,2026-12-08 14:54,0.33965,0.31572,0.31715,11.86377,1.29567,2.01081,1.848,True,GFS bilinear + mean residual per pixel-hour
+B02_gfs_pixelhour_bias_recent21d,baseline,2026-12-08 14:54,0.42449,0.40038,0.36637,11.28347,1.10678,1.95897,1.71613,True,GFS bilinear + mean residual per pixel-hour
+G01_lgbm_px384,lightgbm_pixel,2026-12-08 15:09,,,0.3754,10.36897,1.15744,1.84834,1.75104,False,base
+C01_unet_w48_win6,cnn_unet,2026-12-08 15:12,,,0.47053,9.68578,0.88382,1.58099,1.49791,False,base
+C02_unet_w48_win6_tau30,cnn_unet,2026-12-08 15:18,,,0.46807,9.59227,0.90582,1.57611,1.50778,False,recency 30d
+G02_lgbm_px384_tau30,lightgbm_pixel,2026-12-08 15:18,,,0.38489,10.03609,1.13491,1.83796,1.73006,False,recency 30d
+C03_unet_w48_win6_tau15,cnn_unet,2026-12-08 15:23,,,0.44719,9.88036,0.94101,1.65025,1.56499,False,recency 15d
+E01_C01_G02,ensemble_local,2026-12-08 15:23,,,0.47561,9.3641,0.87738,1.57758,1.49115,False,NNLS per variable on OOF
+E02_C01_C02_C03,ensemble_local,2026-12-08 15:23,,,0.47981,9.44495,0.86704,1.5519,1.47989,False,NNLS per variable on OOF
+C04_unet_w64_win6,cnn_unet,2026-12-08 15:39,,,0.46573,9.7766,0.88355,1.59112,1.52295,False,wider
+C07_unet_base_O1O2,cnn_unet,2026-12-08 15:44,0.45003,0.43759,,,,,,False,"C01 config on cuts O1,O2 (team protocol comparison)"
+C05_unet_w48_win12,cnn_unet,2026-12-08 15:52,,,0.4677,9.62974,0.89084,1.59231,1.51028,False,wider time window
+C08_unet_ctx,cnn_unet,2026-12-08 15:58,,,0.46816,9.5346,0.89642,1.59841,1.50382,False,global raw-GFS context encoder (FiLM)
+C06_unet_w48_win6_reg,cnn_unet,2026-12-08 16:04,,,0.47192,9.59647,0.8836,1.57615,1.49765,False,dropout+wd
+C10_unet_reg_ep14,cnn_unet,2026-12-08 16:07,,,0.46954,9.63697,0.88847,1.58259,1.5043,False,"C06 config, 14-epoch schedule"
+C12_unet_ctx_reg_ep14,cnn_unet,2026-12-08 16:09,,,0.46173,9.87164,0.89931,1.60361,1.52279,False,"ctx + reg, 14 ep"
+C13_unet_win12_reg_ep14,cnn_unet,2026-12-08 16:11,,,0.46221,9.78195,0.89413,1.6025,1.5323,False,"window 12 + reg, 14 ep"
+F01_unet_reg,cnn_unet,2026-12-08 16:17,,,,,,,,True,"final: C10 config, 3 seeds"
+F02_unet_ctx_reg,cnn_unet,2026-12-08 16:22,,,,,,,,True,"final: C12 config, 2 seeds"
+F03_unet_win12_reg,cnn_unet,2026-12-08 16:26,,,,,,,,True,"final: C13 config, 2 seeds"
+C14_unet_reg_ep14_O1O2,cnn_unet,2026-12-08 16:29,0.44252,0.42332,,,,,,False,"C10 config on O1,O2"
+C15_unet_ctx_reg_ep14_O1O2,cnn_unet,2026-12-08 16:32,0.44493,0.42352,,,,,,False,"C12 config on O1,O2"
+C16_unet_win12_reg_ep14_O1O2,cnn_unet,2026-12-08 16:35,0.44166,0.41927,,,,,,False,"C13 config on O1,O2"
+F04_unet_base,cnn_unet,2026-12-08 16:40,,,,,,,,True,"final: C01 config, 2 seeds"
+F05_unet_ctx,cnn_unet,2026-12-08 16:45,,,,,,,,True,"final: C08 config, 2 seeds"
+E03_unet_final,ensemble_local,2026-12-08 16:49,,,0.48111,9.41232,0.85728,1.55662,1.47791,True,NNLS per variable on O3 OOF; test from final fits

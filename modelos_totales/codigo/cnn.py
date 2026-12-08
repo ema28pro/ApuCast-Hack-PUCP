@@ -94,6 +94,7 @@ class Feats:
         self.cin = 4 * len(window) + 4 + st.shape[0] + 3
         X = D.X[D.tr_idx[fit_idx]]
         xm, xs = X.reshape(-1, 4).mean(0), X.reshape(-1, 4).std(0) + 1e-6
+        self.xm, self.xs = xm, xs
         self.Xn = torch.tensor(((D.X - xm) / xs).transpose(0, 3, 1, 2), device=DEV)  # (T,4,17,13)
         self.ctx_in = 4 * len(window) + 4
 
@@ -259,6 +260,12 @@ def main():
         for seed in cfg["seeds"]:
             m, fe, _, _ = train_one(D, cfg, allidx, None, ep, seed)
             preds.append(predict(m, fe, D.tg_idx))
+            run = lab.RUNS / a.id
+            run.mkdir(parents=True, exist_ok=True)
+            torch.save({"state_dict": {k: v.cpu() for k, v in m.state_dict().items()}, "cfg": cfg, "seed": seed,
+                        "epochs": ep, "cin": fe.cin, "ctx_in": fe.ctx_in if cfg.get("ctx") else 0,
+                        "norm": {"gm": fe.gm, "gs": fe.gs, "rs": fe.rs, "xm": fe.xm, "xs": fe.xs},
+                        "fit": "all train (2024-01..2024-07-01), EMA weights"}, run / f"weights_seed{seed}.pt")
         test = np.mean(preds, 0)
         metrics["final_epochs"] = ep
         print(f"[{a.id}] final fit {ep} epochs, test pred {test.shape}", flush=True)

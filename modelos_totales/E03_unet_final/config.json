@@ -1,0 +1,49 @@
+{
+ "model_id": "E03_unet_final",
+ "family": "ensemble_local",
+ "members_oof": [
+  "C10_unet_reg_ep14",
+  "C12_unet_ctx_reg_ep14",
+  "C13_unet_win12_reg_ep14",
+  "C01_unet_w48_win6",
+  "C08_unet_ctx"
+ ],
+ "members_test": [
+  "F01_unet_reg",
+  "F02_unet_ctx_reg",
+  "F03_unet_win12_reg",
+  "F04_unet_base",
+  "F05_unet_ctx"
+ ],
+ "weights": [
+  [
+   0.276,
+   0.0629,
+   0.1574,
+   0.1309,
+   0.3728
+  ],
+  [
+   0.1854,
+   0.0978,
+   0.2277,
+   0.2891,
+   0.2
+  ],
+  [
+   0.2153,
+   0.0537,
+   0.1888,
+   0.3153,
+   0.2269
+  ],
+  [
+   0.1822,
+   0.0285,
+   0.0485,
+   0.3948,
+   0.346
+  ]
+ ],
+ "notes": "NNLS per variable on O3 OOF; test from final fits"
+}

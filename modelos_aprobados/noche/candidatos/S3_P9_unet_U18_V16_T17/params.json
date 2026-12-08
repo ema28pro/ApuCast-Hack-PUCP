@@ -1,0 +1,40 @@
+{
+ "name": "S3_P9_unet_U18_V16_T17",
+ "zip": "S3_P9_unet_U18_V16_T17/S3_P9_unet_U18_V16_T17.zip",
+ "csv_sha256": "31dc116aab8116949609186eb1028bf8e65175c744b741e7bf1fb3c499511bfb",
+ "base": "P9 (59551046, public 0.52406)",
+ "weights_non00": {
+  "U": {
+   "P9": 0.82,
+   "UNet": 0.18
+  },
+  "V": {
+   "P9": 0.84,
+   "UNet": 0.16
+  },
+  "T": {
+   "P9": 0.83,
+   "UNet": 0.17
+  }
+ },
+ "rmsd_vs_P9_non00": [
+  0.0,
+  0.0619,
+  0.1054,
+  0.0864
+ ],
+ "round": 1,
+ "step": 3,
+ "changes_only": "T",
+ "alpha_unet": 0.17,
+ "expected_gain_step": {
+  "pessimistic": 0.00025,
+  "central": 0.0006,
+  "optimistic": 0.00094
+ },
+ "expected_public_score": {
+  "pessimistic": 0.5249,
+  "central": 0.52634,
+  "optimistic": 0.52776
+ }
+}
