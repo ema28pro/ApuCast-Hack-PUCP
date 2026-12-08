@@ -118,11 +118,16 @@ class ForecastCache:
     """Thread-safe cache holding the latest 3 km downscaled tensors in RAM + disk backup."""
 
     def __init__(
-        self, settings: Settings, static: StaticGrid, runner: ModelRunner
+        self,
+        settings: Settings,
+        static: StaticGrid,
+        runner: ModelRunner,
+        static_report: object | None = None,
     ) -> None:
         self.settings = settings
         self.static = static
         self.runner = runner
+        self.static_report = static_report
         self._lock = threading.RLock()
 
         self.settings.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -150,6 +155,8 @@ class ForecastCache:
         self.inference_ms: int = 0
         self.last_updated_ts: float = 0.0
         self.is_fallback_cache: bool = False
+        self.gfs_status_code: str = "GFS_UNINITIALIZED"
+        self.gfs_status_detail: str = ""
 
     def refresh(self, force_download: bool = False) -> tuple[bool, str]:
         """Fetch latest GFS (or disk/offline fallback), run model inference, and swap RAM tensors."""
@@ -158,6 +165,7 @@ class ForecastCache:
         is_fallback = False
         msg = "Live GFS forecast refreshed."
 
+        gfs_code = "GFS_LIVE_OK"
         if self.settings.enable_live_gfs:
             try:
                 max_age = 0.0 if force_download else self.settings.refresh_interval_hours
@@ -169,13 +177,19 @@ class ForecastCache:
                 )
             except Exception as exc:
                 logger.warning("Live Open-Meteo GFS fetch failed: %s", exc)
-                msg = f"Open-Meteo unavailable ({exc}); using cached/fallback forecast."
+                gfs_code = "GFS_OPEN_METEO_ERROR"
+                msg = f"Open-Meteo falló ({exc}); usando caché/respaldo."
+        else:
+            gfs_code = "GFS_LIVE_DISABLED"
+            msg = "APUCAST_ENABLE_LIVE_GFS=false (modo offline)."
 
         if X_gfs is None and self.gfs_disk_cache.exists():
             try:
                 d = np.load(self.gfs_disk_cache)
                 X_gfs, times = d["X"], d["times"]
                 is_fallback = True
+                if gfs_code == "GFS_LIVE_OK":
+                    gfs_code = "GFS_DISK_BACKUP"
                 logger.info("Loaded GFS backup from %s", self.gfs_disk_cache)
             except Exception as exc:
                 logger.warning("Failed reading disk GFS cache: %s", exc)
@@ -183,7 +197,8 @@ class ForecastCache:
         if X_gfs is None or times is None or len(times) < 3:
             X_gfs, times = _build_synthetic_gfs(self.settings.forecast_hours)
             is_fallback = True
-            msg = "Running with offline synthetic GFS fallback."
+            gfs_code = "GFS_SYNTHETIC_FALLBACK"
+            msg = "Sin conexión a Open-Meteo ni caché en disco; usando GFS sintético de respaldo."
 
         Xw, tw = make_windows(X_gfs, times)  # (N, 3, 17, 13, 4), row 0 = north
         # Cap to configured forecast_hours
@@ -252,6 +267,8 @@ class ForecastCache:
             self.inference_ms = inf_ms
             self.last_updated_ts = time.time()
             self.is_fallback_cache = is_fallback
+            self.gfs_status_code = gfs_code
+            self.gfs_status_detail = msg
 
         try:
             np.savez_compressed(
@@ -281,11 +298,22 @@ class ForecastCache:
                 if self.last_updated_ts > 0
                 else 0
             )
-            degraded = (
-                self.is_fallback_cache
-                or self.runner.is_placeholder
-                or self.static.is_synthetic
-            )
+            diagnostics: list[str] = []
+            if self.static_report is not None and not getattr(self.static_report, "ok", True):
+                diagnostics.append(
+                    f"[{getattr(self.static_report, 'code', 'STATIC_ERROR')}] "
+                    f"{getattr(self.static_report, 'detail', '')}"
+                )
+            if self.runner.is_placeholder or self.runner.status_code in {
+                "MODEL_REMOTE_AUTH_ERROR",
+                "MODEL_REMOTE_UNREACHABLE",
+                "MODEL_REMOTE_UNAVAILABLE",
+            }:
+                diagnostics.append(f"[{self.runner.status_code}] {self.runner.status_detail}")
+            if self.is_fallback_cache:
+                diagnostics.append(f"[{self.gfs_status_code}] {self.gfs_status_detail}")
+
+            degraded = bool(diagnostics) or self.static.is_synthetic
             model_label = (
                 self.runner.model_name
                 if not self.runner.is_placeholder
@@ -298,6 +326,7 @@ class ForecastCache:
                 inference_ms=self.inference_ms,
                 cache_age_minutes=age_min,
                 is_fallback_cache=self.is_fallback_cache,
+                diagnostics=diagnostics,
             )
 
     def get_meta(self) -> GridMetaDTO:

@@ -94,6 +94,15 @@ class OnnxBundlePredictor:
             self.group_files = {"all": bundle_dir / single_file}
             self.group_to_vars = {"all": [0, 1, 2, 3]}
 
+        # Verify every ONNX file referenced in model_meta.json actually exists
+        missing = [
+            f"{grp}:{p.name}" for grp, p in self.group_files.items() if not p.exists()
+        ]
+        if missing:
+            raise FileNotFoundError(
+                f"model_meta.json referencia archivos .onnx que no existen en '{bundle_dir}': {missing}"
+            )
+
         logger.info(
             "Initialized OnnxBundlePredictor from %s (arch=%s, mode=%s, groups=%s, int8=%s)",
             bundle_dir,

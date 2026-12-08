@@ -45,7 +45,7 @@ async def _periodic_refresh_loop(cache: ForecastCache, interval_hours: float) ->
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _cache
-    await asyncio.to_thread(ensure_static_npz, settings.static_npz_path)
+    static_report = await asyncio.to_thread(ensure_static_npz, settings.static_npz_path)
     static = load_static_grid(settings.static_npz_path)
     runner = ModelRunner(
         settings.model_path,
@@ -55,7 +55,9 @@ async def lifespan(_app: FastAPI):
         model_service_token=settings.model_service_token,
         model_service_timeout_s=settings.model_service_timeout_s,
     )
-    _cache = ForecastCache(settings=settings, static=static, runner=runner)
+    _cache = ForecastCache(
+        settings=settings, static=static, runner=runner, static_report=static_report
+    )
 
     # Initial warm-up (runs in worker thread so event loop stays responsive)
     await asyncio.to_thread(_cache.refresh, False)

@@ -16,7 +16,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 
 from .config import settings
 from .services.model_runner import ModelRunner
-from ..shared.bootstrap import ensure_model_weights, ensure_static_npz
+from ..shared.bootstrap import BootstrapReport, ensure_model_weights, ensure_static_npz
 from ..shared.static_grid import StaticGrid, load_static_grid
 
 logging.basicConfig(
@@ -27,13 +27,15 @@ logger = logging.getLogger("apucast.model_service")
 
 _static: StaticGrid | None = None
 _runner: ModelRunner | None = None
+_static_report: BootstrapReport | None = None
+_weights_report: BootstrapReport | None = None
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    global _static, _runner
-    ensure_static_npz(settings.static_npz_path)
-    ensure_model_weights(settings.model_path)
+    global _static, _runner, _static_report, _weights_report
+    _static_report = ensure_static_npz(settings.static_npz_path)
+    _weights_report = ensure_model_weights(settings.model_path)
     _static = load_static_grid(settings.static_npz_path)
     # Never delegate recursively to a remote URL inside Container 2
     _runner = ModelRunner(
@@ -43,9 +45,10 @@ async def lifespan(_app: FastAPI):
         model_service_url="",
     )
     logger.info(
-        "Model service ready: backend=%s, model=%s",
+        "Model service ready: backend=%s, status_code=%s, detail=%s",
         _runner.backend,
-        _runner.model_name,
+        _runner.status_code,
+        _runner.status_detail,
     )
     yield
 
@@ -61,11 +64,24 @@ app = FastAPI(
 def health() -> dict:
     if _runner is None or _static is None:
         raise HTTPException(status_code=503, detail="Model service warming up.")
+
+    diagnostics: list[str] = []
+    if _static_report and not _static_report.ok:
+        diagnostics.append(f"[{_static_report.code}] {_static_report.detail}")
+    if _weights_report and not _weights_report.ok and _runner.is_placeholder:
+        diagnostics.append(f"[{_weights_report.code}] {_weights_report.detail}")
+    if _runner.is_placeholder:
+        diagnostics.append(f"[{_runner.status_code}] {_runner.status_detail}")
+
     return {
         "status": "degraded" if (_runner.is_placeholder or _static.is_synthetic) else "ok",
         "backend": _runner.backend,
         "model_name": _runner.model_name,
         "is_placeholder": _runner.is_placeholder,
+        "model_status_code": _runner.status_code,
+        "model_status_detail": _runner.status_detail,
+        "static_status_code": _static_report.code if _static_report else "UNKNOWN",
+        "diagnostics": diagnostics,
     }
 
 

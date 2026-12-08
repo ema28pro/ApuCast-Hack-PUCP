@@ -36,6 +36,7 @@ class HealthResponseDTO(BaseModel):
     inference_ms: int
     cache_age_minutes: int
     is_fallback_cache: bool
+    diagnostics: list[str] = Field(default_factory=list)
 
 
 class GridMetaDTO(BaseModel):
