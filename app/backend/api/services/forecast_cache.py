@@ -153,13 +153,16 @@ class ForecastCache:
 
         self.gfs_cycle_utc: str = ""
         self.inference_ms: int = 0
+        self.total_refresh_ms: int = 0
         self.last_updated_ts: float = 0.0
+        self.last_updated_utc: str = ""
         self.is_fallback_cache: bool = False
         self.gfs_status_code: str = "GFS_UNINITIALIZED"
         self.gfs_status_detail: str = ""
 
     def refresh(self, force_download: bool = False) -> tuple[bool, str]:
         """Fetch latest GFS (or disk/offline fallback), run model inference, and swap RAM tensors."""
+        t_refresh_start = time.perf_counter()
         X_gfs: np.ndarray | None = None
         times: np.ndarray | None = None
         is_fallback = False
@@ -265,7 +268,9 @@ class ForecastCache:
             }
             self.gfs_cycle_utc = cycle_iso
             self.inference_ms = inf_ms
+            self.total_refresh_ms = max(1, int(round((time.perf_counter() - t_refresh_start) * 1000)))
             self.last_updated_ts = time.time()
+            self.last_updated_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
             self.is_fallback_cache = is_fallback
             self.gfs_status_code = gfs_code
             self.gfs_status_detail = msg
@@ -324,6 +329,8 @@ class ForecastCache:
                 model_name=model_label,
                 gfs_cycle_utc=self.gfs_cycle_utc or "unknown",
                 inference_ms=self.inference_ms,
+                total_refresh_ms=self.total_refresh_ms,
+                last_updated_utc=self.last_updated_utc,
                 cache_age_minutes=age_min,
                 is_fallback_cache=self.is_fallback_cache,
                 diagnostics=diagnostics,

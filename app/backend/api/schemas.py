@@ -34,6 +34,8 @@ class HealthResponseDTO(BaseModel):
     model_name: str
     gfs_cycle_utc: str
     inference_ms: int
+    total_refresh_ms: int = 0
+    last_updated_utc: str = ""
     cache_age_minutes: int
     is_fallback_cache: bool
     diagnostics: list[str] = Field(default_factory=list)
@@ -100,5 +102,7 @@ class RefreshResponseDTO(BaseModel):
     refreshed: bool
     gfs_cycle_utc: str
     inference_ms: int
+    total_refresh_ms: int = 0
+    last_updated_utc: str = ""
     is_fallback_cache: bool
     message: str

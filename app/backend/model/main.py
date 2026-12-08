@@ -29,6 +29,8 @@ _static: StaticGrid | None = None
 _runner: ModelRunner | None = None
 _static_report: BootstrapReport | None = None
 _weights_report: BootstrapReport | None = None
+_last_inference_ms: int | None = None
+_last_predict_utc: str | None = None
 
 
 @asynccontextmanager
@@ -81,6 +83,8 @@ def health() -> dict:
         "model_status_code": _runner.status_code,
         "model_status_detail": _runner.status_detail,
         "static_status_code": _static_report.code if _static_report else "UNKNOWN",
+        "last_inference_ms": _last_inference_ms,
+        "last_predict_utc": _last_predict_utc,
         "diagnostics": diagnostics,
     }
 
@@ -106,6 +110,9 @@ async def predict(
         times_raw = payload["times_raw"] if "times_raw" in payload else None
         target_times = payload["target_times"] if "target_times" in payload else None
 
+    global _last_inference_ms, _last_predict_utc
+    from datetime import datetime, timezone
+
     Y, inf_ms = _runner.predict(
         Xw=Xw,
         static=_static,
@@ -113,6 +120,8 @@ async def predict(
         times_raw=times_raw,
         target_times=target_times,
     )
+    _last_inference_ms = inf_ms
+    _last_predict_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     buf = io.BytesIO()
     np.savez_compressed(buf, Y=Y.astype(np.float16), inference_ms=np.array([inf_ms], dtype=np.int32))

@@ -152,6 +152,8 @@ async def refresh(
         refreshed=ok,
         gfs_cycle_utc=cache.gfs_cycle_utc,
         inference_ms=cache.inference_ms,
+        total_refresh_ms=cache.total_refresh_ms,
+        last_updated_utc=cache.last_updated_utc,
         is_fallback_cache=cache.is_fallback_cache,
         message=msg,
     )
