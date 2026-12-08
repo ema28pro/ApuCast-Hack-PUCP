@@ -38,6 +38,7 @@ export default function App() {
   const [outsideForecast, setOutsideForecast] = useState<OpenMeteoPointForecast | null>(null);
   const [outsideLoading, setOutsideLoading] = useState(false);
   const [locating, setLocating] = useState(false);
+  const [sheetMinimized, setSheetMinimized] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [showGeoPrompt, setShowGeoPrompt] = useState<boolean>(() => {
     try {
@@ -64,6 +65,7 @@ export default function App() {
     setActiveLandmarkId(huaraz.id);
     setSelected({ row: huaraz.row, col: huaraz.col });
     setPin({ lat: huaraz.lat, lon: huaraz.lon, inDomain: true });
+    setSheetMinimized(false);
   }, []);
 
   const handleSelectOutside = useCallback(
@@ -80,6 +82,7 @@ export default function App() {
       }
 
       setPin({ lat: latLon.lat, lon: latLon.lon, inDomain: false });
+      setSheetMinimized(false);
       showToast("Aún no tenemos cobertura de alta precisión aquí. Mostrando Open-Meteo.");
       setOutsideLoading(true);
       void fetchOpenMeteoPoint(latLon.lat, latLon.lon)
@@ -119,6 +122,7 @@ export default function App() {
             setActiveLandmarkId(null);
             setSelected(cell);
             setPin({ lat, lon, inDomain: true });
+            setSheetMinimized(false);
           } else {
             handleSelectOutside({ lat, lon });
           }
@@ -216,6 +220,7 @@ export default function App() {
     setActiveLandmarkId(null);
     setSelected(cell);
     setPin({ lat: latLon.lat, lon: latLon.lon, inDomain: true });
+    setSheetMinimized(false);
   }, []);
 
   const handleSelectLandmark = useCallback((lm: LandmarkDTO) => {
@@ -223,6 +228,7 @@ export default function App() {
     setActiveLandmarkId(lm.id);
     setSelected({ row: lm.row, col: lm.col });
     setPin({ lat: lm.lat, lon: lm.lon, inDomain: true });
+    setSheetMinimized(false);
   }, []);
 
   return (
@@ -310,6 +316,8 @@ export default function App() {
         tempMin={tempSnapshot?.min_val ?? -4}
         tempMax={tempSnapshot?.max_val ?? 26}
         onGoToCordillera={() => meta && selectCordilleraDefault(meta)}
+        minimized={sheetMinimized}
+        onToggleMinimize={() => setSheetMinimized((v) => !v)}
       />
 
       {(booting || (!bootError && !tempSnapshot)) && (
