@@ -1,4 +1,4 @@
-"""Reproduce the two final ShadowBytes submissions byte-for-byte from the V11 base.
+"""Reproduce ShadowBytes submissions P9, P8 (and the hedge P10) byte-for-byte from the V11 base.
 
     python reproducir.py            # writes P9 and P10 CSVs next to this file and checks SHA-256
 
@@ -51,7 +51,7 @@ def apply(params: dict, ids: pd.Series, v11: np.ndarray) -> pd.DataFrame:
 
 def main() -> None:
     ids, v11 = load_v11()
-    for d in sorted(p for p in HERE.iterdir() if p.is_dir() and (p / "params.json").exists()):
+    for d in sorted(p.parent for p in HERE.parent.rglob("params.json")):  # dos_mejores/* and ../cobertura_P10
         params = json.loads((d / "params.json").read_text(encoding="utf-8"))
         out = HERE / f"{params['file_name']}"
         apply(params, ids, v11).to_csv(out, index=False)

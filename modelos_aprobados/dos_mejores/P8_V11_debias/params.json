@@ -1,0 +1,19 @@
+{
+ "name": "P8_V11_debias",
+ "file_name": "P8_full_A.csv",
+ "kaggle_submission_id": "59550954",
+ "public_score": 0.52286,
+ "csv_sha256": "9d491ec5136891f50545311c2bfb6218f97efb456c12c09b2069d4920c93f072",
+ "offsets_non00": {
+  "RH": 1.784,
+  "T": -0.122,
+  "V": -0.033
+ },
+ "offsets_00utc": {
+  "RH": 1.784,
+  "T": -0.122
+ },
+ "wind_scale_non00": 1.0,
+ "base": "blend_8paradigm_v11.csv (Kaggle 59423315, public 0.51993)",
+ "base_sha256": "5de2e0f215608169269062d3bed0f6744fb37da1f87de6bed36b277f5d67573d"
+}
