@@ -189,14 +189,9 @@ export default function WeatherSheet({
               {/* Fila principal: Lugar + Temperatura grande + Resumen sencillo */}
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="truncate text-base font-bold text-white">
-                      {point.nearest_landmark}
-                    </h2>
-                    <span className="shrink-0 rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-semibold text-cyan-200">
-                      {Math.round(point.elevation_m)} m
-                    </span>
-                  </div>
+                  <h2 className="truncate text-base font-bold text-white">
+                    {point.nearest_landmark}
+                  </h2>
                   <p className="mt-0.5 text-[11px] text-slate-300">
                     Sens. <strong className="text-white">{Math.round(activeHourly3km.feels_like_c)}°</strong>
                     {" · "}Viento <strong className="text-white">{Math.round(activeHourly3km.wind_kmh)} km/h</strong>
