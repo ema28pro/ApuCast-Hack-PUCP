@@ -225,6 +225,58 @@ export function renderMatrixToCanvas(
   ctx.putImageData(image, 0, 0);
 }
 
+/**
+ * Dibuja una capa combinada de Temperatura + Viento (sensación térmica visual):
+ * - El tono base viene de la temperatura (azul helado -> verde templado -> amarillo/naranja cálido).
+ * - El viento fuerte (> 18 km/h) añade un matiz frío/violeta-cian proporcional a su intensidad,
+ *   haciendo visibles las quebradas y pasos ventosos sobre el mapa térmico.
+ */
+export function renderTempWindToCanvas(
+  canvas: HTMLCanvasElement,
+  tempValues: number[][],
+  windValues: number[][] | null,
+  tempRange: readonly [number, number],
+  tempScale: LayerScale,
+  opts?: { smooth?: boolean },
+): void {
+  const smooth = opts?.smooth ?? true;
+  const rows = tempValues.length;
+  const cols = rows > 0 ? tempValues[0].length : 0;
+
+  canvas.width = cols;
+  canvas.height = rows;
+  canvas.style.imageRendering = smooth ? "auto" : "pixelated";
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.clearRect(0, 0, cols, rows);
+  if (rows === 0 || cols === 0) return;
+
+  const image = ctx.createImageData(cols, rows);
+  const data = image.data;
+  for (let r = 0; r < rows; r++) {
+    const tLine = tempValues[r];
+    const wLine = windValues?.[r];
+    for (let c = 0; c < cols; c++) {
+      const tVal = tLine[c];
+      const wVal = wLine ? wLine[c] : 0;
+      // Ajuste perceptual de sensación térmica por viento en el color
+      const windChillOffset = Number.isFinite(wVal) && wVal > 12 ? Math.min(4.5, (wVal - 12) * 0.1) : 0;
+      const base = cellColor(tempScale, tVal - windChillOffset, tempRange);
+
+      // Mezcla sutil de viento fuerte hacia violeta-cian para destacar ráfagas
+      const windFactor = Number.isFinite(wVal) ? clamp((wVal - 18) / 38, 0, 0.45) : 0;
+      const idx = (r * cols + c) * 4;
+      data[idx] = Math.round(base[0] * (1 - windFactor) + 129 * windFactor);
+      data[idx + 1] = Math.round(base[1] * (1 - windFactor) + 140 * windFactor);
+      data[idx + 2] = Math.round(base[2] * (1 - windFactor) + 248 * windFactor);
+      data[idx + 3] = base[3];
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
 /** Document.createElement("canvas") con width/height dados (solo en navegador). */
 export function createMatrixCanvas(cols: number, rows: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");

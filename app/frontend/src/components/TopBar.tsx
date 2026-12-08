@@ -1,174 +1,87 @@
-import {
-  Box,
-  Droplets,
-  Grid3x3,
-  Map as MapIcon,
-  Mountain,
-  Scale,
-  ShieldAlert,
-  Thermometer,
-  Wind,
-  type LucideIcon,
-} from "lucide-react";
-import type { HealthResponseDTO, LayerKey } from "../types/api";
+import { Box, Loader2, LocateFixed, MapPin, Mountain } from "lucide-react";
+import type { LandmarkDTO } from "../types/api";
 
 export interface TopBarProps {
-  layer: LayerKey;
-  onLayerChange: (layer: LayerKey) => void;
   viewMode: "2d" | "3d";
   onViewModeChange: (mode: "2d" | "3d") => void;
-  showGrid3km: boolean;
-  onToggleGrid3km: () => void;
-  compareGfs: boolean;
-  onToggleCompareGfs: () => void;
-  health: HealthResponseDTO | null;
-  selectedLabel: string;
+  landmarks: LandmarkDTO[];
+  activeLandmarkId: string | null;
+  onSelectLandmark: (lm: LandmarkDTO) => void;
+  locating: boolean;
+  onLocateMe: () => void;
 }
 
-const LAYER_OPTIONS: { key: LayerKey; label: string; icon: LucideIcon }[] = [
-  { key: "risk", label: "Riesgo compuesto", icon: ShieldAlert },
-  { key: "temp", label: "Temperatura", icon: Thermometer },
-  { key: "wind", label: "Viento", icon: Wind },
-  { key: "rh", label: "Humedad", icon: Droplets },
-];
-
-const VIEW_OPTIONS: { key: "2d" | "3d"; label: string; icon: LucideIcon }[] = [
-  { key: "2d", label: "2D", icon: MapIcon },
-  { key: "3d", label: "3D", icon: Box },
-];
-
-const SEGMENT_BASE =
-  "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition-colors";
-const SEGMENT_ACTIVE = "bg-cyan-500/15 text-cyan-300 border-cyan-500/40";
-const SEGMENT_INACTIVE = "text-slate-400 hover:text-slate-200 border-transparent";
-
-const TOGGLE_BASE =
-  "flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors";
-
 export default function TopBar({
-  layer,
-  onLayerChange,
   viewMode,
   onViewModeChange,
-  showGrid3km,
-  onToggleGrid3km,
-  compareGfs,
-  onToggleCompareGfs,
-  health,
-  selectedLabel,
+  landmarks,
+  activeLandmarkId,
+  onSelectLandmark,
+  locating,
+  onLocateMe,
 }: TopBarProps) {
-  const isOk = health?.status === "ok";
-  const statusText = !health
-    ? "Sin conexión"
-    : isOk
-      ? "En vivo (GFS + IA)"
-      : "Degradado";
-  const statusDot = !health ? "bg-rose-400" : isOk ? "bg-emerald-400" : "bg-amber-400";
-  const healthDetail = health
-    ? `${health.inference_ms} ms · ciclo ${health.gfs_cycle_utc}`
-    : null;
-
   return (
-    <header
-      className="pointer-events-auto absolute left-1/2 topbar-anchor z-30 w-[min(1100px,calc(100vw-1rem))] -translate-x-1/2"
-      title={`Punto seleccionado: ${selectedLabel}`}
-    >
-      <div className="panel rounded-2xl px-3 py-2 flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <Mountain className="h-5 w-5 shrink-0 text-cyan-400" aria-hidden="true" />
-          <div className="flex flex-col leading-tight">
-            <span className="font-semibold tracking-tight">ApuCast</span>
-            <span className="hidden lg:inline text-xs text-slate-400">
-              Pronóstico 3 km · Cordillera Blanca
-            </span>
-          </div>
+    <header className="pointer-events-none absolute inset-x-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
+      {/* Identidad limpia */}
+      <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3.5 py-2 shadow-lg backdrop-blur-md">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
+          <Mountain className="h-4.5 w-4.5" aria-hidden="true" />
+        </span>
+        <div className="leading-tight">
+          <p className="text-sm font-bold tracking-tight text-white">ApuCast</p>
+          <p className="text-[11px] text-slate-400">Clima 3 km · Cordillera Blanca</p>
         </div>
+      </div>
 
-        <div className="flex items-center gap-1 rounded-xl bg-slate-950/60 p-1 mx-auto">
-          {LAYER_OPTIONS.map(({ key, label, icon: Icon }) => {
-            const active = layer === key;
-            return (
-              <button
-                key={key}
-                type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={active}
-                onClick={() => onLayerChange(key)}
-                className={`${SEGMENT_BASE} ${active ? SEGMENT_ACTIVE : SEGMENT_INACTIVE}`}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1 rounded-xl bg-slate-950/60 p-1">
-            {VIEW_OPTIONS.map(({ key, label, icon: Icon }) => {
-              const active = viewMode === key;
-              const text = key === "2d" ? "Mapa 2D" : "Relieve 3D";
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  title={text}
-                  aria-label={text}
-                  aria-pressed={active}
-                  onClick={() => onViewModeChange(key)}
-                  className={`${SEGMENT_BASE} ${active ? SEGMENT_ACTIVE : SEGMENT_INACTIVE}`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden lg:inline">{label}</span>
-                </button>
-              );
-            })}
+      {/* Solo 3 controles simples */}
+      <div className="pointer-events-auto flex items-center gap-2">
+        {landmarks.length > 0 && (
+          <div className="relative flex items-center rounded-2xl border border-slate-700/70 bg-slate-900/85 px-2.5 py-1.5 shadow-lg backdrop-blur-md">
+            <MapPin className="mr-1.5 h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+            <select
+              aria-label="Elegir un lugar de la Cordillera Blanca"
+              value={activeLandmarkId ?? ""}
+              onChange={(e) => {
+                const found = landmarks.find((l) => l.id === e.target.value);
+                if (found) onSelectLandmark(found);
+              }}
+              className="bg-transparent pr-1 text-xs font-medium text-slate-100 outline-none cursor-pointer"
+            >
+              <option value="" className="bg-slate-900 text-slate-300">
+                Ir a un pueblo…
+              </option>
+              {landmarks.map((lm) => (
+                <option key={lm.id} value={lm.id} className="bg-slate-900 text-slate-100">
+                  {lm.name} ({Math.round(lm.elevation_m)} m)
+                </option>
+              ))}
+            </select>
           </div>
+        )}
 
-          <button
-            type="button"
-            title="Mostrar grilla de 3 km"
-            aria-label="Mostrar grilla de 3 km"
-            aria-pressed={showGrid3km}
-            onClick={onToggleGrid3km}
-            className={`${TOGGLE_BASE} ${
-              showGrid3km
-                ? "text-cyan-300 bg-cyan-500/15 border-cyan-500/40"
-                : "text-slate-500 border-transparent hover:text-slate-300"
-            }`}
-          >
-            <Grid3x3 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">Grilla 3 km</span>
-          </button>
+        <button
+          type="button"
+          onClick={onLocateMe}
+          disabled={locating}
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-cyan-500/40 bg-cyan-500/20 px-3 py-2 text-xs font-semibold text-cyan-100 shadow-lg backdrop-blur-md transition hover:bg-cyan-500/30 disabled:opacity-60"
+        >
+          {locating ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" />
+          )}
+          <span className="hidden sm:inline">Mi ubicación</span>
+        </button>
 
-          <button
-            type="button"
-            title="Comparar con GFS 27 km"
-            aria-label="Comparar con GFS 27 km"
-            aria-pressed={compareGfs}
-            onClick={onToggleCompareGfs}
-            className={`${TOGGLE_BASE} ${
-              compareGfs
-                ? "text-amber-300 bg-amber-500/15 border-amber-500/40"
-                : "text-slate-500 border-transparent hover:text-slate-300"
-            }`}
-          >
-            <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">GFS 27 km</span>
-          </button>
-
-          <div
-            className="chip flex items-center gap-2 border-slate-800 bg-slate-950/60 text-slate-200"
-            title={healthDetail ? `${statusText} · ${healthDetail}` : statusText}
-          >
-            <span className={`h-2 w-2 rounded-full ${statusDot}`} aria-hidden="true" />
-            <span>{statusText}</span>
-            {healthDetail && (
-              <span className="hidden lg:inline text-slate-400">{healthDetail}</span>
-            )}
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => onViewModeChange(viewMode === "3d" ? "2d" : "3d")}
+          title="Cambiar vista 2D / 3D"
+          className="inline-flex items-center gap-1 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3 py-2 text-xs font-semibold text-slate-200 shadow-lg backdrop-blur-md transition hover:bg-slate-800"
+        >
+          <Box className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />
+          {viewMode.toUpperCase()}
+        </button>
       </div>
     </header>
   );

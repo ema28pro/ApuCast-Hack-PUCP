@@ -21,18 +21,28 @@ import {
   imageSourceCoordinates,
   latLonToCell,
   renderMatrixToCanvas,
+  renderTempWindToCanvas,
   type CellRef,
   type GImageCoordinates,
 } from "../utils/gridGeometry";
 
+export interface MapPin {
+  lat: number;
+  lon: number;
+  inDomain: boolean;
+}
+
 export interface MapViewProps {
   meta: GridMetaDTO | null;
-  snapshot: GridSnapshotDTO | null;
+  tempSnapshot: GridSnapshotDTO | null;
+  windSnapshot: GridSnapshotDTO | null;
   viewMode: "2d" | "3d";
   showGrid3km: boolean;
   compareGfs: boolean;
   selected: CellRef | null;
-  onSelect: (cell: CellRef) => void;
+  pin: MapPin | null;
+  onSelectCell: (cell: CellRef, latLon: { lat: number; lon: number }) => void;
+  onSelectOutside: (latLon: { lat: number; lon: number }) => void;
 }
 
 const CENTER: [number, number] = [-77.55, -9.45];
@@ -213,27 +223,33 @@ function addOverlays(map: MapLibreMap, heatUrl: string, gfsUrl: string): void {
 
 export default function MapView({
   meta,
-  snapshot,
+  tempSnapshot,
+  windSnapshot,
   viewMode,
   showGrid3km,
   compareGfs,
   selected,
-  onSelect,
+  pin,
+  onSelectCell,
+  onSelectOutside,
 }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const heatCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const gfsCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const markersRef = useRef<Marker[]>([]);
+  const pinMarkerRef = useRef<Marker | null>(null);
   const metaRef = useRef<GridMetaDTO | null>(meta);
-  const selectRef = useRef(onSelect);
-  const lastLocalPickRef = useRef<CellRef | null>(null);
+  const selectCellRef = useRef(onSelectCell);
+  const selectOutsideRef = useRef(onSelectOutside);
+  const lastLocalPickRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   // refs siempre frescos (los handlers del mapa se registran una sola vez)
   useEffect(() => {
     metaRef.current = meta;
-    selectRef.current = onSelect;
+    selectCellRef.current = onSelectCell;
+    selectOutsideRef.current = onSelectOutside;
   });
 
   useEffect(() => {
@@ -277,11 +293,17 @@ export default function MapView({
 
     map.on("click", (e) => {
       const bounds = metaRef.current?.bounds;
-      if (!bounds) return;
-      const cell = latLonToCell(bounds, e.lngLat.lat, e.lngLat.lng);
-      if (!cell) return;
-      lastLocalPickRef.current = cell;
-      selectRef.current(cell);
+      const lat = e.lngLat.lat;
+      const lon = e.lngLat.lng;
+      lastLocalPickRef.current = `${lat.toFixed(3)},${lon.toFixed(3)}`;
+      if (bounds) {
+        const cell = latLonToCell(bounds, lat, lon);
+        if (cell) {
+          selectCellRef.current(cell, { lat, lon });
+          return;
+        }
+      }
+      selectOutsideRef.current({ lat, lon });
     });
 
     map.on("mousemove", (e) => {
@@ -306,6 +328,8 @@ export default function MapView({
     return () => {
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
+      pinMarkerRef.current?.remove();
+      pinMarkerRef.current = null;
       map.remove();
       mapRef.current = null;
       heatCanvasRef.current = null;
@@ -341,36 +365,40 @@ export default function MapView({
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
         const cell = { row: lm.row, col: lm.col };
-        lastLocalPickRef.current = cell;
-        selectRef.current(cell);
+        lastLocalPickRef.current = `${lm.lat.toFixed(3)},${lm.lon.toFixed(3)}`;
+        selectCellRef.current(cell, { lat: lm.lat, lon: lm.lon });
       });
       return new Marker({ element: el, anchor: "top" }).setLngLat([lm.lon, lm.lat]).addTo(map);
     });
   }, [loaded, meta]);
 
-  // Snapshot → canvas de calor (3 km) y de bloques GFS (27 km)
+  // Snapshot combinado Temperatura + Viento → canvas de calor (3 km) y bloques GFS (27 km)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !loaded || !snapshot) return;
-    const scale = LAYER_SCALES[snapshot.layer];
-    const range: [number, number] = [snapshot.min_val, snapshot.max_val];
+    if (!map || !loaded || !tempSnapshot) return;
+    const scale = LAYER_SCALES.temp;
+    const range: [number, number] = [tempSnapshot.min_val, tempSnapshot.max_val];
 
     const heat = heatCanvasRef.current;
-    if (heat && snapshot.values.length > 0 && snapshot.values[0].length > 0) {
-      renderMatrixToCanvas(heat, snapshot.values, range, scale, { smooth: true });
+    if (heat && tempSnapshot.values.length > 0 && tempSnapshot.values[0].length > 0) {
+      const windVals =
+        windSnapshot && windSnapshot.values.length === tempSnapshot.values.length
+          ? windSnapshot.values
+          : null;
+      renderTempWindToCanvas(heat, tempSnapshot.values, windVals, range, scale, { smooth: true });
       drawToImage(map, "apuc-heat", heat);
     }
 
     const gfs = gfsCanvasRef.current;
-    const coarse = snapshot.gfs_coarse_values;
+    const coarse = tempSnapshot.gfs_coarse_values;
     if (gfs && coarse?.length > 0 && coarse[0].length > 0) {
       renderMatrixToCanvas(gfs, coarse, range, scale, { smooth: false });
       map
         .getSource<ImageSource>("apuc-gfs")
-        ?.setCoordinates(imageSourceCoordinates(snapshot.gfs_coarse_bounds));
+        ?.setCoordinates(imageSourceCoordinates(tempSnapshot.gfs_coarse_bounds));
       drawToImage(map, "apuc-gfs", gfs);
     }
-  }, [loaded, snapshot]);
+  }, [loaded, tempSnapshot, windSnapshot]);
 
   // Capa activa: la opacidad de la leyenda se mantiene en el canvas (0.58)
   useEffect(() => {
@@ -418,7 +446,7 @@ export default function MapView({
     });
   }, [loaded, viewMode]);
 
-  // Celda seleccionada (dibujada + vuelo si el cambio vino de afuera)
+  // Celda seleccionada (dibujada en grilla 3 km)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded) return;
@@ -430,18 +458,45 @@ export default function MapView({
       return;
     }
     source.setData(toFc(cellPolygonFeature(bounds, selected.row, selected.col)));
+  }, [loaded, meta, selected]);
 
-    const local = lastLocalPickRef.current;
-    if (local && local.row === selected.row && local.col === selected.col) return;
-    lastLocalPickRef.current = selected;
-    const center = cellCenter(bounds, selected.row, selected.col);
+  // Pin de ubicación del usuario / punto activo (dentro o fuera del dominio 3 km)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !loaded) return;
+    pinMarkerRef.current?.remove();
+    pinMarkerRef.current = null;
+    if (!pin) return;
+
+    const el = document.createElement("div");
+    el.className = "relative flex items-center justify-center pointer-events-none";
+    const ring = document.createElement("span");
+    ring.className = pin.inDomain
+      ? "absolute h-7 w-7 rounded-full bg-cyan-400/35 animate-ping"
+      : "absolute h-7 w-7 rounded-full bg-amber-400/35 animate-ping";
+    const dot = document.createElement("span");
+    dot.className = pin.inDomain
+      ? "relative h-3.5 w-3.5 rounded-full bg-cyan-300 border-2 border-white shadow-lg"
+      : "relative h-3.5 w-3.5 rounded-full bg-amber-400 border-2 border-white shadow-lg";
+    el.append(ring, dot);
+
+    pinMarkerRef.current = new Marker({ element: el, anchor: "center" })
+      .setLngLat([pin.lon, pin.lat])
+      .addTo(map);
+
+    const key = `${pin.lat.toFixed(3)},${pin.lon.toFixed(3)}`;
+    if (lastLocalPickRef.current === key) return;
+    lastLocalPickRef.current = key;
+
+    const targetLat = selected && meta?.bounds ? cellCenter(meta.bounds, selected.row, selected.col).lat : pin.lat;
+    const targetLon = selected && meta?.bounds ? cellCenter(meta.bounds, selected.row, selected.col).lon : pin.lon;
     map.flyTo({
-      center: [center.lon, center.lat],
-      zoom: Math.max(map.getZoom(), 10.4),
-      duration: 1200,
+      center: [targetLon, targetLat],
+      zoom: pin.inDomain ? Math.max(map.getZoom(), 9.6) : 8.5,
+      duration: 1100,
       essential: true,
     });
-  }, [loaded, meta, selected]);
+  }, [loaded, meta, pin, selected]);
 
   return <div ref={containerRef} className="absolute inset-0 h-full w-full" />;
 }
