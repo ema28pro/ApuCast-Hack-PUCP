@@ -15,6 +15,8 @@ Expone exactamente el contrato DTO del frontend (`MapLibre GL JS` 2D/3D) con res
 
 ## Criterios meteorológicos y fuentes de alertas (`risk_engine.py`)
 
+El detalle matemático completo y las referencias bibliográficas están documentados en [METODOLOGIA_ALERTAS.md](METODOLOGIA_ALERTAS.md).
+
 | Indicador / Alerta | Umbral aplicado | Fuente / Criterio |
 |---|---|---|
 | **Sensación térmica** | `T ≤ 10 °C` y viento `> 4.8 km/h` | Fórmula estándar **NWS-NOAA / Environment Canada** (Wind Chill). |
