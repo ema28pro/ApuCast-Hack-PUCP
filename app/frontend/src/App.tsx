@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Loader2, LocateFixed, RefreshCw, X } from "lucide-react";
 import MapView, { type MapPin } from "./components/MapView";
 import TopBar from "./components/TopBar";
 import WeatherSheet from "./components/WeatherSheet";
@@ -39,60 +39,69 @@ export default function App() {
   const [outsideForecast, setOutsideForecast] = useState<OpenMeteoPointForecast | null>(null);
   const [outsideLoading, setOutsideLoading] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [locationNotice, setLocationNotice] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [showGeoPrompt, setShowGeoPrompt] = useState<boolean>(() => {
+    try {
+      return !sessionStorage.getItem("apucast_geo_asked");
+    } catch {
+      return true;
+    }
+  });
 
-  const geoAttemptedRef = useRef(false);
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const selectCordilleraDefault = useCallback((m: GridMetaDTO) => {
     const huaraz = m.landmarks.find((l) => l.id === "huaraz") ?? m.landmarks[0];
     if (!huaraz) return;
     setOutsideForecast(null);
-    setLocationNotice(null);
     setActiveLandmarkId(huaraz.id);
     setSelected({ row: huaraz.row, col: huaraz.col });
     setPin({ lat: huaraz.lat, lon: huaraz.lon, inDomain: true });
   }, []);
 
-  const handleSelectOutside = useCallback((latLon: { lat: number; lon: number }) => {
-    setActiveLandmarkId(null);
-    setSelected(null);
-    setPoint(null);
+  const handleSelectOutside = useCallback(
+    (latLon: { lat: number; lon: number }) => {
+      setActiveLandmarkId(null);
+      setSelected(null);
+      setPoint(null);
 
-    if (!isInsidePeru(latLon.lat, latLon.lon)) {
-      setPin(null);
-      setOutsideForecast(null);
-      setLocationNotice(
-        "Esta ubicación está fuera del Perú. ApuCast ofrece alta precisión de 3 km en la Cordillera Blanca.",
-      );
-      return;
-    }
-
-    setPin({ lat: latLon.lat, lon: latLon.lon, inDomain: false });
-    setLocationNotice(
-      "Lo sentimos, aún no tenemos pronóstico de 3 km en esta zona (solo Cordillera Blanca). Te mostramos el clima general de Open-Meteo:",
-    );
-    setOutsideLoading(true);
-    void fetchOpenMeteoPoint(latLon.lat, latLon.lon)
-      .then((res) => {
-        setOutsideForecast(res);
-      })
-      .catch(() => {
+      if (!isInsidePeru(latLon.lat, latLon.lon)) {
+        setPin(null);
         setOutsideForecast(null);
-        setLocationNotice(
-          "Lo sentimos, aún no tenemos cobertura de 3 km en esta zona y Open-Meteo no respondió.",
-        );
-      })
-      .finally(() => {
-        setOutsideLoading(false);
-      });
-  }, []);
+        showToast("Tu ubicación está fuera del Perú.");
+        return;
+      }
+
+      setPin({ lat: latLon.lat, lon: latLon.lon, inDomain: false });
+      showToast("Aún no tenemos cobertura de alta precisión aquí. Mostrando Open-Meteo.");
+      setOutsideLoading(true);
+      void fetchOpenMeteoPoint(latLon.lat, latLon.lon)
+        .then((res) => {
+          setOutsideForecast(res);
+        })
+        .catch(() => {
+          setOutsideForecast(null);
+          showToast("No se pudo obtener el clima general de Open-Meteo.");
+        })
+        .finally(() => {
+          setOutsideLoading(false);
+        });
+    },
+    [showToast],
+  );
 
   const locateUser = useCallback(
-    (m: GridMetaDTO | null, silentOnError: boolean) => {
+    (m: GridMetaDTO | null) => {
       if (!navigator.geolocation) {
-        if (!silentOnError) {
-          setLocationNotice("Tu navegador no permite detectar la ubicación.");
-        }
+        showToast("Tu navegador no permite detectar la ubicación.");
         return;
       }
       setLocating(true);
@@ -102,17 +111,12 @@ export default function App() {
           const lat = pos.coords.latitude;
           const lon = pos.coords.longitude;
           if (!isInsidePeru(lat, lon)) {
-            if (!silentOnError) {
-              setLocationNotice(
-                "Tu ubicación está fuera del Perú. Mostrando la Cordillera Blanca (3 km).",
-              );
-            }
+            showToast("Tu ubicación está fuera del Perú.");
             return;
           }
           const cell = m ? latLonToCell(m.bounds, lat, lon) : null;
           if (cell) {
             setOutsideForecast(null);
-            setLocationNotice(null);
             setActiveLandmarkId(null);
             setSelected(cell);
             setPin({ lat, lon, inDomain: true });
@@ -122,17 +126,25 @@ export default function App() {
         },
         () => {
           setLocating(false);
-          if (!silentOnError) {
-            setLocationNotice(
-              "No se pudo obtener tu ubicación. Toca cualquier punto del mapa para ver su clima.",
-            );
-          }
+          showToast("No se pudo obtener tu ubicación. Toca cualquier punto del mapa.");
         },
         { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
       );
     },
-    [handleSelectOutside],
+    [handleSelectOutside, showToast],
   );
+
+  const dismissGeoPrompt = (accept: boolean) => {
+    setShowGeoPrompt(false);
+    try {
+      sessionStorage.setItem("apucast_geo_asked", "1");
+    } catch {
+      // ignore storage errors
+    }
+    if (accept) {
+      locateUser(meta);
+    }
+  };
 
   // Boot: salud + meta desde el backend real
   useEffect(() => {
@@ -145,10 +157,6 @@ export default function App() {
         if (!alive) return;
         setMeta(m);
         selectCordilleraDefault(m);
-        if (!geoAttemptedRef.current) {
-          geoAttemptedRef.current = true;
-          locateUser(m, true);
-        }
       } catch (err) {
         if (!alive) return;
         setBootError(err instanceof Error ? err.message : "No se pudo conectar con el backend.");
@@ -159,7 +167,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [reloadKey, selectCordilleraDefault, locateUser]);
+  }, [reloadKey, selectCordilleraDefault]);
 
   // Carga en paralelo Temperatura + Viento para la capa mezclada del mapa
   useEffect(() => {
@@ -206,7 +214,6 @@ export default function App() {
 
   const handleSelectCell = useCallback((cell: CellRef, latLon: { lat: number; lon: number }) => {
     setOutsideForecast(null);
-    setLocationNotice(null);
     setActiveLandmarkId(null);
     setSelected(cell);
     setPin({ lat: latLon.lat, lon: latLon.lon, inDomain: true });
@@ -214,7 +221,6 @@ export default function App() {
 
   const handleSelectLandmark = useCallback((lm: LandmarkDTO) => {
     setOutsideForecast(null);
-    setLocationNotice(null);
     setActiveLandmarkId(lm.id);
     setSelected({ row: lm.row, col: lm.col });
     setPin({ lat: lm.lat, lon: lm.lon, inDomain: true });
@@ -242,8 +248,58 @@ export default function App() {
         activeLandmarkId={activeLandmarkId}
         onSelectLandmark={handleSelectLandmark}
         locating={locating}
-        onLocateMe={() => locateUser(meta, false)}
+        onLocateMe={() => locateUser(meta)}
       />
+
+      {/* Notificación toast flotante (no ocupa espacio en el panel) */}
+      {toast && (
+        <div
+          role="status"
+          className="fixed left-1/2 top-16 z-40 flex max-w-sm -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-slate-950/95 px-4 py-2.5 text-xs font-medium text-amber-100 shadow-2xl backdrop-blur-xl"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+          <span>{toast}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Cerrar notificación"
+            className="ml-1 rounded-lg p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {/* Diálogo amable pidiendo ubicación ANTES del permiso del navegador */}
+      {!booting && !bootError && showGeoPrompt && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-slate-700/80 bg-slate-900/95 p-6 text-center shadow-2xl">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/20 text-cyan-300">
+              <LocateFixed className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <h2 className="mt-3 text-base font-bold text-white">¿Usar tu ubicación actual?</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+              Así ubicamos tu parcela o pueblo en el mapa y te mostramos el pronóstico más cercano.
+            </p>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => dismissGeoPrompt(true)}
+                className="flex-1 rounded-xl bg-cyan-500 px-4 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-cyan-400"
+              >
+                Sí, usar mi ubicación
+              </button>
+              <button
+                type="button"
+                onClick={() => dismissGeoPrompt(false)}
+                className="flex-1 rounded-xl border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+              >
+                Elegir en el mapa
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <WeatherSheet
         point={point}
@@ -257,7 +313,6 @@ export default function App() {
         compareGfs={compareGfs}
         onToggleCompareGfs={() => setCompareGfs((v) => !v)}
         onGoToCordillera={() => meta && selectCordilleraDefault(meta)}
-        locationNotice={locationNotice}
       />
 
       {booting && (

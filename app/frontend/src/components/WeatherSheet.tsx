@@ -34,7 +34,6 @@ export interface WeatherSheetProps {
   compareGfs: boolean;
   onToggleCompareGfs: () => void;
   onGoToCordillera: () => void;
-  locationNotice: string | null;
 }
 
 function compassLabel(deg: number): string {
@@ -82,7 +81,6 @@ export default function WeatherSheet({
   compareGfs,
   onToggleCompareGfs,
   onGoToCordillera,
-  locationNotice,
 }: WeatherSheetProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -100,14 +98,14 @@ export default function WeatherSheet({
       aria-label="Pronóstico del clima"
       className="pointer-events-none fixed inset-x-2 bottom-2 z-20 flex justify-center sm:inset-x-4 sm:bottom-3"
     >
-      <div className="pointer-events-auto w-full max-w-3xl overflow-hidden rounded-3xl border border-slate-700/80 bg-slate-950/90 shadow-2xl backdrop-blur-xl">
+      <div className="pointer-events-auto w-full max-w-xl overflow-hidden rounded-3xl border border-slate-700/80 bg-slate-950/90 shadow-2xl backdrop-blur-xl">
         {/* Mini barra superior explicando qué muestran los colores del mapa */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/70 px-4 py-1.5 text-[11px] text-slate-300">
-          <span className="font-medium text-slate-200">Colores del mapa: Temperatura + Viento (3 km)</span>
+          <span className="font-medium text-slate-200">Mapa: Temperatura + Viento</span>
           <div className="flex items-center gap-2">
             <span className="tabular-nums text-sky-300">{Math.round(tempMin)}°C</span>
             <span
-              className="h-2 w-20 rounded-full sm:w-28"
+              className="h-2 w-20 rounded-full sm:w-24"
               style={{ background: gradientCss }}
               aria-hidden="true"
             />
@@ -116,21 +114,16 @@ export default function WeatherSheet({
         </div>
 
         <div className="p-3.5 sm:p-4">
-          {locationNotice && (
+          {isOutside && (
             <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/40 bg-amber-500/12 px-3 py-2 text-xs text-amber-100">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-                <span>{locationNotice}</span>
-              </div>
-              {isOutside && (
-                <button
-                  type="button"
-                  onClick={onGoToCordillera}
-                  className="rounded-xl bg-cyan-500/25 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/35"
-                >
-                  Ver Cordillera Blanca (3 km)
-                </button>
-              )}
+              <span>Aún no tenemos cobertura de alta precisión en esta zona.</span>
+              <button
+                type="button"
+                onClick={onGoToCordillera}
+                className="rounded-xl bg-cyan-500/25 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/35"
+              >
+                Ver Cordillera Blanca
+              </button>
             </div>
           )}
 
@@ -165,8 +158,8 @@ export default function WeatherSheet({
                 </div>
               </div>
 
-              {/* Tira horaria estilo app de clima */}
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+              {/* Tira horaria estilo app de clima (4 visibles + scroll horizontal estilizado) */}
+              <div className="apu-scroll mt-3 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2">
                 {outsideForecast.hourly.slice(0, 24).map((h) => {
                   const active = h.hour_index === Math.min(hourIndex, outsideForecast.hourly.length - 1);
                   return (
@@ -174,7 +167,7 @@ export default function WeatherSheet({
                       key={h.hour_index}
                       type="button"
                       onClick={() => onHourChange(h.hour_index)}
-                      className={`flex min-w-[66px] flex-col items-center rounded-2xl border px-2.5 py-2 text-center transition ${
+                      className={`flex w-[calc(25%-6px)] shrink-0 snap-start flex-col items-center rounded-2xl border px-2 py-2.5 text-center transition ${
                         active
                           ? "border-amber-400/70 bg-amber-500/20 text-white"
                           : "border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700"
@@ -184,7 +177,7 @@ export default function WeatherSheet({
                         {h.hour_index === 0 ? "Ahora" : h.timestamp_lima}
                       </span>
                       <span className="my-1">{hourIcon(h.temp_c, h.wind_kmh, h.rh_pct, h.timestamp_lima)}</span>
-                      <span className="text-sm font-bold tabular-nums">{Math.round(h.temp_c)}°</span>
+                      <span className="text-base font-bold tabular-nums">{Math.round(h.temp_c)}°</span>
                       <span className="text-[10px] text-slate-400 tabular-nums">{Math.round(h.wind_kmh)} km/h</span>
                     </button>
                   );
@@ -252,12 +245,12 @@ export default function WeatherSheet({
                 </div>
               )}
 
-              {/* Tira horizontal de próximas horas (estilo App del Clima) */}
+              {/* Tira horizontal de próximas horas (4 visibles + scroll horizontal estilizado) */}
               <div className="mt-3">
                 <p className="mb-1.5 text-[11px] font-medium text-slate-400">
-                  Pronóstico por hora (toca una hora para ver el mapa en ese momento):
+                  Próximas horas (desliza para ver más):
                 </p>
-                <div className="flex gap-2 overflow-x-auto pb-1">
+                <div className="apu-scroll flex snap-x snap-mandatory gap-2 overflow-x-auto pb-2">
                   {point.hourly.slice(0, 24).map((h) => {
                     const active = h.hour_index === hourIndex;
                     return (
@@ -265,7 +258,7 @@ export default function WeatherSheet({
                         key={h.hour_index}
                         type="button"
                         onClick={() => onHourChange(h.hour_index)}
-                        className={`flex min-w-[66px] flex-col items-center rounded-2xl border px-2.5 py-2 text-center transition ${
+                        className={`flex w-[calc(25%-6px)] shrink-0 snap-start flex-col items-center rounded-2xl border px-2 py-2.5 text-center transition ${
                           active
                             ? "border-cyan-400 bg-cyan-500/20 text-white shadow-md"
                             : "border-slate-800 bg-slate-900/75 text-slate-300 hover:border-slate-700"
@@ -277,7 +270,7 @@ export default function WeatherSheet({
                         <span className="my-1">
                           {hourIcon(h.temp_c, h.wind_kmh, h.rh_pct, h.timestamp_lima)}
                         </span>
-                        <span className="text-sm font-bold tabular-nums">
+                        <span className="text-base font-bold tabular-nums">
                           {Math.round(h.temp_c)}°
                         </span>
                         <span className="text-[10px] text-slate-400 tabular-nums">
