@@ -1,0 +1,12 @@
+{
+ "name": "P10_V11_windx105",
+ "file_name": "P10_V11_windx105_only.csv",
+ "kaggle_submission_id": "59551111",
+ "public_score": 0.52121,
+ "csv_sha256": "333f10fc359f360721f4d319ce6c55ac50c741bb16897880908824d78678bd8f",
+ "offsets_non00": {},
+ "offsets_00utc": {},
+ "wind_scale_non00": 1.05,
+ "base": "blend_8paradigm_v11.csv (Kaggle 59423315, public 0.51993)",
+ "base_sha256": "5de2e0f215608169269062d3bed0f6744fb37da1f87de6bed36b277f5d67573d"
+}

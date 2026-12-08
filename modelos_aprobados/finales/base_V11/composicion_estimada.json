@@ -1,0 +1,61 @@
+{
+ "method": "NNLS per variable on 120k random non-00 UTC rows, components = earlier non-blend team submissions; estimate only (V11 contains components never submitted alone, see residual)",
+ "variables": {
+  "RH": {
+   "residual_rmse": 0.8478,
+   "weights": {
+    "sub07.csv": 0.305,
+    "v5_daily_trajectory_24h.csv": 0.269,
+    "v4_3_fluid_wind_00utc_tta.csv": 0.089,
+    "SRAF32_RH50.csv": 0.074,
+    "ThermalGuard3A_Bias40_noRH00_RESEARCH.csv": 0.066,
+    "v4_2_5fam_attn_00utc.csv": 0.065,
+    "v4_4_6fam_eof_kernel_4x00utc.csv": 0.047,
+    "submission_ultralisk_v2_7(1).csv": 0.044,
+    "submission.csv": 0.027
+   }
+  },
+  "T": {
+   "residual_rmse": 0.0731,
+   "weights": {
+    "sub07.csv": 0.445,
+    "v5_daily_trajectory_24h.csv": 0.218,
+    "ThermalGuard3A_Bias40_noRH00_RESEARCH.csv": 0.128,
+    "v4_2_5fam_attn_00utc.csv": 0.076,
+    "v4_3_fluid_wind_00utc_tta.csv": 0.075,
+    "submission_ultralisk_v2_3.csv": 0.042,
+    "Atlas355_PhysicsAll_EXPERIMENTAL.csv": 0.011
+   }
+  },
+  "U": {
+   "residual_rmse": 0.1617,
+   "weights": {
+    "SRAF36_ComplementaryWind.csv": 0.274,
+    "v5_daily_trajectory_24h.csv": 0.269,
+    "SRAF29_RHUV25.csv": 0.149,
+    "v4_3_fluid_wind_00utc_tta.csv": 0.126,
+    "v4_4_6fam_eof_kernel_4x00utc.csv": 0.08,
+    "v4_2_5fam_attn_00utc.csv": 0.031,
+    "sub04.csv": 0.029,
+    "submission.csv": 0.023,
+    "submission_optimized.csv": 0.017
+   }
+  },
+  "V": {
+   "residual_rmse": 0.141,
+   "weights": {
+    "SRAF34_Ensemble_U25_V20.csv": 0.358,
+    "v5_daily_trajectory_24h.csv": 0.245,
+    "v4_3_fluid_wind_00utc_tta.csv": 0.158,
+    "v4_2_5fam_attn_00utc.csv": 0.056,
+    "v4_4_6fam_eof_kernel_4x00utc.csv": 0.039,
+    "SRAF29_RHUV25.csv": 0.033,
+    "sub07.csv": 0.031,
+    "sub06.csv": 0.029,
+    "submission_ultralisk_v2_7(1).csv": 0.028,
+    "Atlas355_PhysicsAll_EXPERIMENTAL.csv": 0.011,
+    "submission_optimized.csv": 0.011
+   }
+  }
+ }
+}
