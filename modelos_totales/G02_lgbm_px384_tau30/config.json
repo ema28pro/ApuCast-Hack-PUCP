@@ -1,0 +1,17 @@
+{
+ "model_id": "G02_lgbm_px384_tau30",
+ "family": "lightgbm_pixel",
+ "px": 384,
+ "trees": 600,
+ "leaves": 63,
+ "lr": 0.05,
+ "tau": 30.0,
+ "window": [
+  -6,
+  -3,
+  0,
+  3,
+  6
+ ],
+ "notes": "recency 30d"
+}

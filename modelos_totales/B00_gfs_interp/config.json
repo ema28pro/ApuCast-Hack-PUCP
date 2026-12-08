@@ -1,0 +1,7 @@
+{
+ "model_id": "B00_gfs_interp",
+ "family": "baseline",
+ "recent_days": null,
+ "use_bias": false,
+ "notes": "GFS bilinear + mean residual per pixel-hour"
+}

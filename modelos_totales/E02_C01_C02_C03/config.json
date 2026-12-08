@@ -1,0 +1,33 @@
+{
+ "model_id": "E02_C01_C02_C03",
+ "family": "ensemble_local",
+ "models": [
+  "C01_unet_w48_win6",
+  "C02_unet_w48_win6_tau30",
+  "C03_unet_w48_win6_tau15"
+ ],
+ "weights": [
+  [
+   0.3219,
+   0.4547,
+   0.2233
+  ],
+  [
+   0.5851,
+   0.2729,
+   0.142
+  ],
+  [
+   0.4648,
+   0.5139,
+   0.0213
+  ],
+  [
+   0.5304,
+   0.4474,
+   0.0222
+  ]
+ ],
+ "cut": "O3",
+ "notes": "NNLS per variable on OOF"
+}

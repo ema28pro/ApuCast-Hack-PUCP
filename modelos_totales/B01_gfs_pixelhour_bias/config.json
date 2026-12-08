@@ -1,0 +1,7 @@
+{
+ "model_id": "B01_gfs_pixelhour_bias",
+ "family": "baseline",
+ "recent_days": null,
+ "use_bias": true,
+ "notes": "GFS bilinear + mean residual per pixel-hour"
+}
