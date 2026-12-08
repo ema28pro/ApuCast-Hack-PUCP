@@ -13,9 +13,9 @@ services:
     healthCheckPath: /health
     envVars:
       - key: APUCAST_MODEL_PATH
-        value: models/v11_onnx
+        value: models/production
       - key: APUCAST_MODEL_NAME
-        value: ApuCast-v11-3km-ONNX
+        value: ApuCast-3km-ONNX
       - key: APUCAST_STATIC_PATH
         value: data/static.npz
       - key: APUCAST_MODEL_TOKEN
@@ -39,7 +39,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: APUCAST_MODEL_NAME
-        value: ApuCast-v11-3km-ONNX
+        value: ApuCast-3km-ONNX
       - key: APUCAST_STATIC_PATH
         value: data/static.npz
       - key: APUCAST_FORECAST_HOURS

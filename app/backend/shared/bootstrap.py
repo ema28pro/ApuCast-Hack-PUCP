@@ -78,7 +78,7 @@ def ensure_model_weights(model_path: Path) -> bool:
         if model_path.is_file() and model_path.stat().st_size > 0:
             return True
         if model_path.is_dir() and (
-            (model_path / "v11_onnx_meta.json").exists()
+            (model_path / "model_meta.json").exists()
             or any(model_path.glob("*.onnx"))
             or any(model_path.glob("*.pt"))
         ):

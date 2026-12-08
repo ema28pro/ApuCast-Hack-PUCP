@@ -6,8 +6,12 @@ Aquí van los **pesos de tu modelo final**: los mismos que generaron tu submissi
 
 ```text
 models/
-├── v11/                   ← Pesos temporales para pruebas (v11_seed0.pt .. v11_seed2.pt)
-└── modelo_final.onnx      ← Pesos finales exportados (o checkpoints .pt del ensemble final)
+└── production/            ← Carpeta oficial que lee el backend (`model_meta.json` + `*.onnx`)
+```
+
+Para generar `models/production/` desde cualquier checkpoint PyTorch final:
+```bash
+python app/backend/model/scripts/optimize_to_onnx.py --ckpt <ruta_al_checkpoint.pt> --quantize-int8
 ```
 
 - Guarda solo los pesos, sin el estado del optimizador. Por ejemplo, en PyTorch: `torch.save(model.state_dict(), "models/modelo.pt")`.

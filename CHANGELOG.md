@@ -16,14 +16,13 @@ Todos los cambios relevantes de la arquitectura backend, optimización del model
 - **Código compartido (`app/backend/shared/`):** carga de `static.npz`, landmarks y utilidades de interpolación bilineal sin acoplar `model/` a los DTOs de `api/`.
 - **Render Blueprint (`render.yaml`):** definición declarativa de ambos servicios en `plan: free`, enlazados automáticamente.
 
-### Optimización de pesos y reproducibilidad
-- **Script reproducible (`app/backend/model/scripts/export_v11_onnx.py`):**
-  - Carga snapshots EMA en `fp16` sin estado del optimizador (`v11_seed*.pt`).
-  - **Fusión de LayerScale (`EDSRBlock.gamma`)** absorbida directamente en los pesos `weight`/`bias` de la última `Conv2d` antes de exportar (menos tensores intermedios en RAM).
-  - Exportación a **ONNX (`opset 17`)** con opción de **cuantización dinámica INT8** (`--quantize-int8`) y verificación numérica automática contra PyTorch (`max_abs_diff`, `MAE` por variable y latencia CPU).
-  - Reemplazo de `torch.gradient` por diferencias finitas exactas (`_finite_diff_1d`) para compatibilidad 100% limpia con ONNX.
-- **Runner ligero (`app/backend/model/services/v11_onnx_runner.py`):**
-  - Inferencia por **micro-lotes de 1 día** (`(1, 24, 17, 13, 4)`), cargando **1 sesión ONNX a la vez** con `enable_cpu_mem_arena=False` y `gc.collect()` entre pasadas para mantener el pico de RAM por debajo de los 512 MB de Render Free.
+### Optimización de pesos y reproducibilidad (agnóstico a versión)
+- **Carpeta estándar de producción (`models/production/`):** contrato fijo `model_meta.json` + `*.onnx` para intercambiar modelos finales sin modificar rutas ni `render.yaml`.
+- **Script optimizador general (`app/backend/model/scripts/optimize_to_onnx.py`):**
+  - Las definiciones PyTorch viven aisladas en `app/backend/model/scripts/architectures/` (solo usadas offline para exportar, nunca en Render).
+  - Carga snapshots EMA en `fp16` sin estado del optimizador, fusiona LayerScale (`gamma`) en `Conv2d`, exporta a **ONNX (`opset 17`)** con cuantización dinámica **INT8** (`--quantize-int8`) y verificación numérica automática contra PyTorch.
+- **Runner ONNX genérico (`app/backend/model/services/onnx_runner.py`):**
+  - Cero PyTorch (`onnxruntime` + `numpy`). Soporta tanto `input_mode: "daily_24h"` (micro-lotes de 1 día) como `input_mode: "window_3h"` (micro-lotes de 4 h), cargando 1 sesión ONNX a la vez con `enable_cpu_mem_arena=False` y `gc.collect()`.
 
 ## [0.1.0] - 2026-12-08 — Backend inicial FastAPI + Integración `v11`
 

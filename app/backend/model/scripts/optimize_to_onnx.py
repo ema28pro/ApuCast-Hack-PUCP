@@ -1,18 +1,10 @@
-"""Reproducible ONNX export & optimization script for ApuCast DailyTrajectoryUNetV11.
+"""Reproducible ONNX export & optimization script for ApuCast production models.
 
-Optimizations applied before export:
-  1. Loads EMA fp16 snapshots from `v11_seed*.pt` (no optimizer state).
-  2. Fuses EDSRBlock LayerScale (`gamma`) directly into the last Conv2d (`weight` & `bias`),
-     eliminating intermediate scale tensors in RAM.
-  3. Exports each unique per-variable early-stopping epoch to ONNX (opset 17) with
-     batch=1 day (`(1, 24, 17, 13, 4)`) micro-batching support.
-  4. Optional dynamic INT8 quantization (`--quantize-int8`) for smaller disk/RAM footprint.
-  5. Numerically verifies ONNX Runtime output against PyTorch (`max_abs_diff`, `mae`)
-     and reports disk size (MB) and CPU micro-batch latency (ms).
+Writes directly to `models/production/` (`model_meta.json` + optimized `.onnx` files)
+so neither the backend services nor `render.yaml` ever need path edits when swapping models.
 
 Usage (from repo root):
-    python app/backend/scripts/export_v11_onnx.py --ckpt models/v11/v11_seed0.pt --out-dir models/v11_onnx
-    python app/backend/scripts/export_v11_onnx.py --ckpt models/v11/v11_seed0.pt --out-dir models/v11_onnx --quantize-int8
+    python app/backend/model/scripts/optimize_to_onnx.py --ckpt models/v11/v11_seed0.pt --quantize-int8
 """
 from __future__ import annotations
 
@@ -32,7 +24,11 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.backend.model.services.v11_model import DailyTrajectoryUNetV11, EDSRBlock, VARS  # noqa: E402
+from app.backend.model.scripts.architectures.v11_arch import (  # noqa: E402
+    DailyTrajectoryUNetV11,
+    EDSRBlock,
+    VARS,
+)
 
 
 def fuse_layerscale_in_place(model: nn.Module) -> int:
@@ -94,7 +90,7 @@ def export_checkpoint(
             fused_y = model(dummy_x).numpy()
         fusion_diff = float(np.max(np.abs(ref_y - fused_y)))
 
-        fp32_onnx = out_dir / f"v11_ep{ep}.onnx"
+        fp32_onnx = out_dir / f"model_ep{ep}.onnx"
         torch.onnx.export(
             model,
             (dummy_x,),
@@ -111,7 +107,7 @@ def export_checkpoint(
         if quantize_int8:
             from onnxruntime.quantization import QuantType, quantize_dynamic
 
-            q_onnx = out_dir / f"v11_ep{ep}_int8.onnx"
+            q_onnx = out_dir / f"model_ep{ep}_int8.onnx"
             quantize_dynamic(
                 model_input=str(fp32_onnx),
                 model_output=str(q_onnx),
@@ -155,7 +151,8 @@ def export_checkpoint(
         gc.collect()
 
     meta = {
-        "architecture": "DailyTrajectoryUNetV11",
+        "architecture": "DailyTrajectoryUNet",
+        "input_mode": "daily_24h",
         "source_checkpoint": ckpt_path.name,
         "base_ch": base_ch,
         "quantized_int8": quantize_int8,
@@ -167,25 +164,25 @@ def export_checkpoint(
         "total_size_mb": round(total_mb, 2),
         "verification": verification,
     }
-    meta_path = out_dir / "v11_onnx_meta.json"
+    meta_path = out_dir / "model_meta.json"
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print(f"Saved metadata: {meta_path} (total ONNX size: {total_mb:.2f} MB)")
     return meta
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export v11 checkpoint to optimized ONNX.")
+    parser = argparse.ArgumentParser(description="Optimize & export ApuCast model to models/production/.")
     parser.add_argument(
         "--ckpt",
         type=Path,
-        default=REPO_ROOT / "models" / "v11" / "v11_seed0.pt",
-        help="Path to v11_seed*.pt checkpoint",
+        required=True,
+        help="Path to raw PyTorch checkpoint (.pt)",
     )
     parser.add_argument(
         "--out-dir",
         type=Path,
-        default=REPO_ROOT / "models" / "v11_onnx",
-        help="Output directory for ONNX files + v11_onnx_meta.json",
+        default=REPO_ROOT / "models" / "production",
+        help="Output production directory (default: models/production)",
     )
     parser.add_argument(
         "--quantize-int8",

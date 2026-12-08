@@ -25,8 +25,8 @@ app/backend/
 └── model/                     ← Contenedor 2 (`apucast-model`: ONNX Runtime, cero torch)
     ├── main.py                (uvicorn app.backend.model.main:app)
     ├── config.py, requirements.txt, Dockerfile
-    ├── services/              (model_runner.py, v11_onnx_runner.py, v11_model.py)
-    └── scripts/               (export_v11_onnx.py)
+    ├── services/              (model_runner.py, onnx_runner.py)
+    └── scripts/               (optimize_to_onnx.py + architectures/ solo para exportar)
 ```
 
 ## Ejecutar en local
@@ -50,26 +50,23 @@ ApuCast-Hack-PUCP/
 ├── data/
 │   └── static.npz                 ← Relieve (DEM) y coordenadas 70×35 de Kaggle
 ├── models/
-│   ├── v11/                       ← Pesos temporales PyTorch (v11_seed0..2.pt)
-│   └── modelo_final.onnx          ← Pesos finales exportados (o carpeta del ensemble final)
+│   └── production/                ← Carpeta fija de producción (`model_meta.json` + `*.onnx`)
 └── app/
     └── backend/
 ```
 
-1. **Relieve oficial:** coloca `static.npz` (descargado de la pestaña *Data* de Kaggle) en `data/static.npz`.
-2. **Pesos del modelo:**
-   - **Temporal actual (`v11` PyTorch):** coloca `v11_seed0.pt` (y opcionalmente `v11_seed1.pt`, `v11_seed2.pt`) dentro de `models/v11/` (ruta por defecto actual). Requiere `torch` instalado (`pip install -r requirements.txt`).
-   - **Opción recomendada para producción (ONNX):** exporta el modelo final a `models/modelo_final.onnx` y configura `APUCAST_MODEL_PATH=models/modelo_final.onnx` (corre solo con `onnxruntime`, sin `torch`).
-   - Si los pesos superan los 100 MB (límite de GitHub), súbelos a Hugging Face Hub o Google Drive y agrega el link en `models/README.md` y en el `README.md` principal.
-3. **Modo pruebas sin pesos:** mientras no existan los pesos en `models/` o `data/static.npz`, `/health` reportará `status: "degraded"` y usará un baseline local para poder probar todo el flujo con el frontend sin bloquearte.
+1. **Relieve oficial:** coloca `static.npz` en `data/static.npz` (en Render se descarga automáticamente vía `KAGGLE_API_TOKEN` o `APUCAST_STATIC_URL`).
+2. **Pesos de producción (`models/production/`):**
+   - Ejecuta el optimizador general sobre tu checkpoint final `.pt` y él deja todo listo en `models/production/` (`model_meta.json` + `*.onnx`) sin cambiar rutas ni `render.yaml`.
+   - En Render, sube el `.zip` de `models/production/` a GitHub Releases o Hugging Face Models y pon su enlace en `APUCAST_WEIGHTS_URL`.
+3. **Modo pruebas sin pesos:** mientras no existan pesos en `models/production/` o `data/static.npz`, `/health` reportará `status: "degraded"` y usará un baseline local.
 
 ## Variables de entorno
 
 | Variable | Default | Descripción |
 |---|---|---|
-| `APUCAST_MODEL_PATH` | `models/v11` | Carpeta con `v11_seed*.pt` o ruta a `.onnx` / `.pt`. |
-| `APUCAST_MODEL_NAME` | `ApuCast-v11-3km` | Nombre mostrado en `/health`. |
-| `APUCAST_V11_MAX_SEEDS` | `1` | Número de seeds `v11` a promediar (`1`..`3`). |
+| `APUCAST_MODEL_PATH` | `models/production` | Carpeta estándar de producción (`model_meta.json` + `*.onnx`). |
+| `APUCAST_MODEL_NAME` | `ApuCast-3km` | Nombre mostrado en `/health`. |
 | `APUCAST_STATIC_PATH` | `data/static.npz` | Ruta a `static.npz`. |
 | `APUCAST_FORECAST_HOURS` | `48` | Horas de pronóstico en caché. |
 | `APUCAST_REFRESH_HOURS` | `6.0` | Intervalo del reloj interno de refresco GFS. |
@@ -82,13 +79,12 @@ ApuCast-Hack-PUCP/
 Para correr el Contenedor 2 sin `torch` y bajo ~220 MB de RAM, ejecuta el script reproducible que fusiona LayerScale (`EDSRBlock.gamma`) y exporta los snapshots EMA a ONNX cuantizado INT8:
 
 ```bash
-python app/backend/model/scripts/export_v11_onnx.py \
-  --ckpt models/v11/v11_seed0.pt \
-  --out-dir models/v11_onnx \
+python app/backend/model/scripts/optimize_to_onnx.py \
+  --ckpt models/tu_checkpoint_final.pt \
   --quantize-int8
 ```
 
-Esto genera `models/v11_onnx/*.onnx` y `models/v11_onnx/v11_onnx_meta.json` con el reporte de verificación numérica contra PyTorch y latencia CPU por día.
+Esto genera directamente `models/production/*.onnx` y `models/production/model_meta.json` con el reporte de verificación numérica contra PyTorch y latencia CPU por día.
 
 ## Despliegue en Render Free (2 Contenedores)
 

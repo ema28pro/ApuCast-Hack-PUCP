@@ -37,8 +37,7 @@ class ModelRunner:
         self.is_placeholder: bool = True
         self._ort_session = None
         self._torch_module = None
-        self._v11_predictor = None
-        self._v11_onnx_predictor = None
+        self._onnx_bundle = None
         self._load()
 
     def _load(self) -> None:
@@ -60,23 +59,13 @@ class ModelRunner:
             self.is_placeholder = True
             return
 
-        # 1) Directory with v11_onnx_meta.json (zero-PyTorch ONNX Runtime micro-batched)
+        # 1) Production ONNX bundle directory (`models/production/model_meta.json`, zero PyTorch)
         if self.model_path.is_dir():
-            if (self.model_path / "v11_onnx_meta.json").exists():
-                from .v11_onnx_runner import V11OnnxPredictor
+            if (self.model_path / "model_meta.json").exists():
+                from .onnx_runner import OnnxBundlePredictor
 
-                self._v11_onnx_predictor = V11OnnxPredictor(self.model_path)
-                self.backend = "v11_onnx"
-                self.is_placeholder = False
-                return
-            v11_files = sorted(self.model_path.glob("v11_seed*.pt"))
-            if v11_files:
-                from .v11_model import V11EnsemblePredictor
-
-                self._v11_predictor = V11EnsemblePredictor(
-                    v11_files, max_seeds=self.v11_max_seeds
-                )
-                self.backend = "v11_pytorch"
+                self._onnx_bundle = OnnxBundlePredictor(self.model_path)
+                self.backend = "onnx_production"
                 self.is_placeholder = False
                 return
             onnx_files = sorted(self.model_path.glob("*.onnx"))
@@ -98,13 +87,6 @@ class ModelRunner:
             return
 
         if suffix in {".pt", ".pth"}:
-            if "v11" in self.model_path.name.lower():
-                from .v11_model import V11EnsemblePredictor
-
-                self._v11_predictor = V11EnsemblePredictor([self.model_path], max_seeds=1)
-                self.backend = "v11_pytorch"
-                self.is_placeholder = False
-                return
             import torch
 
             try:
@@ -151,22 +133,14 @@ class ModelRunner:
         if self.backend == "remote_http":
             return self._predict_remote(Xw, static, X_raw, times_raw, target_times)
 
-        if (
-            self.backend == "v11_onnx"
-            and self._v11_onnx_predictor is not None
-            and X_raw is not None
-            and times_raw is not None
-            and target_times is not None
-        ):
-            Y = self._v11_onnx_predictor.predict(X_raw, times_raw, target_times)
-        elif (
-            self.backend == "v11_pytorch"
-            and self._v11_predictor is not None
-            and X_raw is not None
-            and times_raw is not None
-            and target_times is not None
-        ):
-            Y = self._v11_predictor.predict(X_raw, times_raw, target_times)
+        if self.backend == "onnx_production" and self._onnx_bundle is not None:
+            Y = self._onnx_bundle.predict(
+                Xw=Xw,
+                dem_south_up=static.dem_south_up,
+                X_raw=X_raw,
+                times_raw=times_raw,
+                target_times=target_times,
+            )
         elif self.backend == "onnx" and self._ort_session is not None:
             input_names = [inp.name for inp in self._ort_session.get_inputs()]
             feeds = {input_names[0]: Xw.astype(np.float32)}

@@ -30,9 +30,9 @@ class Settings:
         os.getenv("APUCAST_STATIC_PATH", str(REPO_ROOT / "data" / "static.npz"))
     )
     model_path: Path = Path(
-        os.getenv("APUCAST_MODEL_PATH", str(REPO_ROOT / "models" / "v11_onnx"))
+        os.getenv("APUCAST_MODEL_PATH", str(REPO_ROOT / "models" / "production"))
     )
-    model_name: str = os.getenv("APUCAST_MODEL_NAME", "ApuCast-v11-3km")
+    model_name: str = os.getenv("APUCAST_MODEL_NAME", "ApuCast-3km")
     v11_max_seeds: int = int(os.getenv("APUCAST_V11_MAX_SEEDS", "1"))
     # Container 1 -> Container 2 remote inference (Render 2-container split)
     model_service_url: str = _normalize_url(os.getenv("APUCAST_MODEL_SERVICE_URL", ""))
