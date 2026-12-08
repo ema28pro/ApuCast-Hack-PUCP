@@ -21,7 +21,6 @@ export interface TopBarProps {
   onToggleGrid3km: () => void;
   compareGfs: boolean;
   onToggleCompareGfs: () => void;
-  mode: "live" | "mock";
   health: HealthResponseDTO | null;
   selectedLabel: string;
 }
@@ -55,13 +54,16 @@ export default function TopBar({
   onToggleGrid3km,
   compareGfs,
   onToggleCompareGfs,
-  mode,
   health,
   selectedLabel,
 }: TopBarProps) {
-  const isLive = mode === "live";
-  const statusText = isLive ? "En vivo (GFS + IA)" : "Modo Demo (Mock)";
-  const statusDot = isLive ? "bg-emerald-400" : "bg-amber-400";
+  const isOk = health?.status === "ok";
+  const statusText = !health
+    ? "Sin conexión"
+    : isOk
+      ? "En vivo (GFS + IA)"
+      : "Degradado";
+  const statusDot = !health ? "bg-rose-400" : isOk ? "bg-emerald-400" : "bg-amber-400";
   const healthDetail = health
     ? `${health.inference_ms} ms · ciclo ${health.gfs_cycle_utc}`
     : null;

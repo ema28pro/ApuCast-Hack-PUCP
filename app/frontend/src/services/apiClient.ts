@@ -5,52 +5,38 @@ import type {
   LayerKey,
   PointForecastDTO,
 } from "../types/api";
-import { COLS, MOCK_META, ROWS, mockGrid, mockHealth, mockPoint } from "./mockData";
+import { COLS, ROWS } from "../utils/gridGeometry";
 
-export type ApiMode = "live" | "mock";
+const TIMEOUT_MS = 45000;
 
-const TIMEOUT_MS = 8000;
-
-/** Limpia la URL base: sin espacios ni barras finales. Cadena vacía = sin backend. */
+/** Limpia la URL base: sin espacios ni barras finales. */
 export function normalizeBase(raw: string | undefined): string {
   if (raw === undefined) return "";
   return raw.trim().replace(/\/+$/, "");
 }
 
 const BASE = normalizeBase(import.meta.env.VITE_API_BASE_URL);
+const SECRET = (import.meta.env.VITE_API_SECRET ?? "").trim();
 
-let mode: ApiMode = BASE === "" ? "mock" : "live";
-const listeners = new Set<(current: ApiMode) => void>();
-
-export function getApiMode(): ApiMode {
-  return mode;
-}
-
-/** Suscribe un callback a los cambios de modo. Devuelve la función de desuscripción. */
-export function onApiModeChange(cb: (current: ApiMode) => void): () => void {
-  listeners.add(cb);
-  return () => {
-    listeners.delete(cb);
+function buildHeaders(): HeadersInit | undefined {
+  if (!SECRET) return undefined;
+  return {
+    "X-API-Secret": SECRET,
+    "X-Refresh-Token": SECRET,
   };
 }
 
-function setMode(next: ApiMode): void {
-  if (next === mode) return;
-  mode = next;
-  listeners.forEach((cb) => {
-    try {
-      cb(next);
-    } catch (err) {
-      console.error("[ApuCast] Un suscriptor de modo API falló", err);
-    }
-  });
-}
-
 async function getJson(path: string): Promise<unknown> {
+  if (!BASE) {
+    throw new Error("VITE_API_BASE_URL no está configurada en app/frontend/.env");
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(BASE + path, { signal: controller.signal });
+    const res = await fetch(BASE + path, {
+      headers: buildHeaders(),
+      signal: controller.signal,
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status} en ${path}`);
     return await res.json();
   } finally {
@@ -96,47 +82,30 @@ function isPoint(v: unknown): v is PointForecastDTO {
   return Array.isArray(p.hourly) && p.hourly.length > 0 && typeof p.delta_vs_gfs_c === "number";
 }
 
-/**
- * Pide al backend y valida la forma de la respuesta. Ante cualquier fallo
- * cambia a modo mock y devuelve el dato simulado, sin lanzar excepciones.
- */
-async function requestLive<T>(
-  path: string,
-  isValid: (data: unknown) => data is T,
-  fallback: () => T,
-): Promise<T> {
-  if (mode === "mock") return fallback();
-  try {
-    const data = await getJson(path);
-    if (!isValid(data)) throw new Error(`Respuesta con forma inesperada en ${path}`);
-    return data;
-  } catch (err) {
-    console.warn(`[ApuCast] Backend no disponible (${path}); se usan datos mock.`, err);
-    setMode("mock");
-    return fallback();
+async function requestLive<T>(path: string, isValid: (data: unknown) => data is T): Promise<T> {
+  const data = await getJson(path);
+  if (!isValid(data)) {
+    throw new Error(`Respuesta con forma inesperada en ${path}`);
   }
+  return data;
 }
 
 export async function fetchHealth(): Promise<HealthResponseDTO> {
-  return requestLive("/health", isHealth, mockHealth);
+  return requestLive("/health", isHealth);
 }
 
 export async function fetchMeta(): Promise<GridMetaDTO> {
-  return requestLive("/meta", isMeta, () => MOCK_META);
+  return requestLive("/meta", isMeta);
 }
 
 export async function fetchGrid(hourIndex: number, layer: LayerKey): Promise<GridSnapshotDTO> {
-  return requestLive(
-    `/grid?hour_index=${hourIndex}&layer=${layer}`,
-    isGrid,
-    () => mockGrid(hourIndex, layer),
-  );
+  return requestLive(`/grid?hour_index=${hourIndex}&layer=${layer}`, isGrid);
 }
 
-export async function fetchPoint(row: number, col: number, hourIndex: number): Promise<PointForecastDTO> {
-  return requestLive(
-    `/point?row=${row}&col=${col}&hour_index=${hourIndex}`,
-    isPoint,
-    () => mockPoint(row, col, hourIndex),
-  );
+export async function fetchPoint(
+  row: number,
+  col: number,
+  hourIndex: number,
+): Promise<PointForecastDTO> {
+  return requestLive(`/point?row=${row}&col=${col}&hour_index=${hourIndex}`, isPoint);
 }

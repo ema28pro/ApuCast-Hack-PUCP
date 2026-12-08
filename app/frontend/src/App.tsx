@@ -1,19 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 import MapView from "./components/MapView";
 import QuickLocations from "./components/QuickLocations";
 import SidePanel from "./components/SidePanel";
 import TimelineBar from "./components/TimelineBar";
 import TopBar from "./components/TopBar";
-import {
-  fetchGrid,
-  fetchHealth,
-  fetchMeta,
-  fetchPoint,
-  getApiMode,
-  onApiModeChange,
-  type ApiMode,
-} from "./services/apiClient";
+import { fetchGrid, fetchHealth, fetchMeta, fetchPoint } from "./services/apiClient";
 import type {
   GridMetaDTO,
   GridSnapshotDTO,
@@ -28,7 +20,8 @@ import type { CellRef } from "./utils/gridGeometry";
 export default function App() {
   const [meta, setMeta] = useState<GridMetaDTO | null>(null);
   const [health, setHealth] = useState<HealthResponseDTO | null>(null);
-  const [mode, setMode] = useState<ApiMode>(() => getApiMode());
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const [layer, setLayer] = useState<LayerKey>("risk");
   const [hourIndex, setHourIndex] = useState(0);
@@ -44,12 +37,11 @@ export default function App() {
   const [pointLoading, setPointLoading] = useState(false);
   const [booting, setBooting] = useState(true);
 
-  // El cliente avisa si cambió a modo mock (backend caído o sin VITE_API_BASE_URL)
-  useEffect(() => onApiModeChange(setMode), []);
-
-  // Boot: salud + meta (siempre resuelve, con fallback a mock dentro del cliente)
+  // Boot: salud + meta desde el backend real
   useEffect(() => {
     let alive = true;
+    setBooting(true);
+    setBootError(null);
     void (async () => {
       try {
         const [h, m] = await Promise.all([fetchHealth(), fetchMeta()]);
@@ -61,6 +53,9 @@ export default function App() {
           setSelected({ row: fallback.row, col: fallback.col });
           setActiveLandmarkId(fallback.id);
         }
+      } catch (err) {
+        if (!alive) return;
+        setBootError(err instanceof Error ? err.message : "No se pudo conectar con el backend.");
       } finally {
         if (alive) setBooting(false);
       }
@@ -68,37 +63,48 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   // Snapshot de la capa activa para la hora activa
   useEffect(() => {
+    if (!meta) return;
     let alive = true;
-    void fetchGrid(hourIndex, layer).then((s) => {
-      if (alive) setSnapshot(s);
-    });
+    void fetchGrid(hourIndex, layer)
+      .then((s) => {
+        if (alive) setSnapshot(s);
+      })
+      .catch((err) => {
+        if (alive) console.error("[ApuCast] Error al cargar /grid:", err);
+      });
     return () => {
       alive = false;
     };
-  }, [hourIndex, layer]);
+  }, [meta, hourIndex, layer]);
 
   // Pronóstico del punto seleccionado (48 h + alertas)
   useEffect(() => {
-    if (!selected) {
+    if (!meta || !selected) {
       setPoint(null);
       setPointLoading(false);
       return;
     }
     let alive = true;
     setPointLoading(true);
-    void fetchPoint(selected.row, selected.col, hourIndex).then((p) => {
-      if (!alive) return;
-      setPoint(p);
-      setPointLoading(false);
-    });
+    void fetchPoint(selected.row, selected.col, hourIndex)
+      .then((p) => {
+        if (!alive) return;
+        setPoint(p);
+        setPointLoading(false);
+      })
+      .catch((err) => {
+        if (!alive) return;
+        console.error("[ApuCast] Error al cargar /point:", err);
+        setPointLoading(false);
+      });
     return () => {
       alive = false;
     };
-  }, [selected, hourIndex]);
+  }, [meta, selected, hourIndex]);
 
   const handleMapSelect = useCallback((cell: CellRef) => {
     setActiveLandmarkId(null);
@@ -138,7 +144,6 @@ export default function App() {
         onToggleGrid3km={() => setShowGrid3km((v) => !v)}
         compareGfs={compareGfs}
         onToggleCompareGfs={() => setCompareGfs((v) => !v)}
-        mode={mode}
         health={health}
         selectedLabel={point?.nearest_landmark ?? "—"}
       />
@@ -178,6 +183,26 @@ export default function App() {
             <p className="mt-1 text-xs text-slate-500">
               Pronóstico 3 km · Cordillera Blanca
             </p>
+          </div>
+        </div>
+      )}
+
+      {!booting && bootError && (
+        <div className="absolute inset-0 z-50 grid place-items-center bg-slate-950/80 backdrop-blur-sm p-4">
+          <div className="panel max-w-md rounded-2xl px-7 py-6 text-center">
+            <AlertTriangle className="mx-auto h-7 w-7 text-amber-400" aria-hidden="true" />
+            <p className="mt-3 text-sm font-semibold text-slate-100">
+              No se pudo conectar con el backend de ApuCast
+            </p>
+            <p className="mt-1.5 text-xs text-slate-400 break-words">{bootError}</p>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="mt-4 inline-flex items-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-4 py-2 text-xs font-medium text-cyan-200 hover:bg-cyan-500/25 transition-colors"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reintentar
+            </button>
           </div>
         </div>
       )}

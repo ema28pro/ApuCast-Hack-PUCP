@@ -41,13 +41,18 @@ const PITCH_3D = 58;
 const BEARING_3D = -20;
 const OPACITY_HEAT = 0.58;
 const OPACITY_HEAT_COMPARE = 0.3;
+/** Limita el paneo del mapa únicamente al territorio del Perú [SO, NE]. */
+const PERU_MAX_BOUNDS: [[number, number], [number, number]] = [
+  [-82.0, -18.8],
+  [-68.0, 0.5],
+];
 
 /** Bounds de respaldo solo para crear las fuentes antes de llegar `/meta`. */
 const FALLBACK_BOUNDS: GridBoundsDTO = {
-  north: -8.4,
-  south: -10.5,
-  west: -78.2,
-  east: -77.0,
+  north: -8.3896,
+  south: -10.2777,
+  west: -78.0467,
+  east: -77.0899,
 };
 
 const EMPTY_FC = { type: "FeatureCollection", features: [] } as unknown as FeatureCollection;
@@ -250,6 +255,7 @@ export default function MapView({
       minZoom: 6,
       maxZoom: 15,
       maxPitch: 70,
+      maxBounds: PERU_MAX_BOUNDS,
       attributionControl: false,
       renderWorldCopies: false,
     });
