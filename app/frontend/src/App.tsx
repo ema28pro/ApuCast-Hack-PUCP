@@ -315,13 +315,13 @@ export default function App() {
         onGoToCordillera={() => meta && selectCordilleraDefault(meta)}
       />
 
-      {booting && (
-        <div className="absolute inset-0 z-50 grid place-items-center bg-slate-950/75 backdrop-blur-sm">
-          <div className="rounded-3xl border border-slate-800 bg-slate-900/90 px-8 py-6 text-center shadow-2xl">
-            <Loader2 className="mx-auto h-6 w-6 animate-spin text-cyan-400" aria-hidden="true" />
-            <p className="mt-3 text-sm font-semibold text-slate-100">Cargando ApuCast…</p>
-            <p className="mt-1 text-xs text-slate-400">Pronóstico 3 km · Cordillera Blanca</p>
-          </div>
+      {(booting || (!bootError && !tempSnapshot)) && (
+        <div
+          role="status"
+          className="pointer-events-none fixed left-1/2 top-16 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-cyan-500/40 bg-slate-950/85 px-4 py-2 text-xs font-medium text-cyan-100 shadow-2xl backdrop-blur-xl"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" aria-hidden="true" />
+          <span>Calibrando mapa climático…</span>
         </div>
       )}
 

@@ -372,6 +372,46 @@ export default function MapView({
     });
   }, [loaded, meta]);
 
+  // Animación de calibración / timelapse suave sobre el mapa mientras llega el primer snapshot real
+  useEffect(() => {
+    const map = mapRef.current;
+    const heat = heatCanvasRef.current;
+    if (!map || !loaded || tempSnapshot || !heat) return;
+
+    const scale = LAYER_SCALES.temp;
+    const range: [number, number] = [-6, 24];
+    let frame = 0;
+
+    const tick = () => {
+      const phase = frame * 0.22;
+      const scanRow = (frame * 2.4) % ROWS;
+      const values: number[][] = new Array(ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const row = new Array<number>(COLS);
+        const scanDist = Math.abs(r - scanRow);
+        const scanBoost = scanDist < 4 ? (1 - scanDist / 4) * 5.5 : 0;
+        for (let c = 0; c < COLS; c++) {
+          const x = c / (COLS - 1);
+          const y = r / (ROWS - 1);
+          // Gradiente andino (costa cálida oeste -> nevados fríos centro-este) + onda timelapse diurna
+          const base = 20 - 19 * x - 3 * Math.sin(y * Math.PI);
+          const wave = 5.5 * Math.sin(phase + y * 3.2 - x * 2.4);
+          row[c] = base + wave + scanBoost;
+        }
+        values[r] = row;
+      }
+      renderMatrixToCanvas(heat, values, range, scale, { smooth: true });
+      drawToImage(map, "apuc-heat", heat);
+      frame += 1;
+    };
+
+    tick();
+    const id = window.setInterval(tick, 140);
+    return () => {
+      window.clearInterval(id);
+    };
+  }, [loaded, tempSnapshot]);
+
   // Snapshot combinado Temperatura + Viento → canvas de calor (3 km) y bloques GFS (27 km)
   useEffect(() => {
     const map = mapRef.current;
