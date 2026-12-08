@@ -3,6 +3,14 @@
 Backend único de **ApuCast** para la Hackathon IA PUCP 2026 (Equipo ShadowBytes).
 Expone exactamente el contrato DTO del frontend (`MapLibre GL JS` 2D/3D) con respuestas en `< 30 ms` desde RAM y refresco automático interno cada 6 horas sincronizado con los ciclos GFS de Open-Meteo.
 
+## URLs en producción
+
+| Servicio | Plataforma | URL |
+|---|---|---|
+| **Frontend (Aplicación web)** | Vercel | https://apucast.vercel.app |
+| **Backend API (`apucast-api`)** | Render | https://apucast-api.onrender.com |
+| **Backend Modelo (`apucast-model`)** | Render | https://apucast-model.onrender.com |
+
 ## Endpoints
 
 | Método | Ruta | Descripción |
@@ -84,7 +92,7 @@ ApuCast-Hack-PUCP/
 | `APUCAST_FORECAST_HOURS` | `48` | Horas de pronóstico en caché. |
 | `APUCAST_REFRESH_HOURS` | `6.0` | Intervalo del reloj interno de refresco GFS. |
 | `APUCAST_ENABLE_LIVE_GFS` | `true` | `false` para pruebas 100% offline. |
-| `APUCAST_CORS_ORIGINS` | `*` | Orígenes CORS separados por coma (ej. tu dominio de Cloudflare Pages). |
+| `APUCAST_CORS_ORIGINS` | `*` | Orígenes CORS separados por coma (ej. `https://apucast.vercel.app`). |
 | `APUCAST_REFRESH_TOKEN` | *(vacío)* | Header `X-Refresh-Token` opcional para proteger `POST /refresh`. |
 
 ## Exportación reproducible a ONNX (para Render Free · 512 MB RAM)
