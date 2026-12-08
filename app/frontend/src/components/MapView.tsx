@@ -277,8 +277,8 @@ export default function MapView({
     });
     mapRef.current = map;
 
-    map.addControl(new AttributionControl({ compact: true }), "bottom-right");
-    map.addControl(new NavigationControl({ visualizePitch: true }), "bottom-right");
+    map.addControl(new AttributionControl({ compact: true }), "bottom-left");
+    map.addControl(new NavigationControl({ visualizePitch: true }), "bottom-left");
 
     map.on("load", () => {
       addOverlays(map, heatCanvas.toDataURL("image/png"), gfsCanvas.toDataURL("image/png"));

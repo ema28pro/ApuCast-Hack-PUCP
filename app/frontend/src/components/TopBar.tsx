@@ -63,7 +63,7 @@ export default function TopBar({
         </span>
         <div className="leading-tight">
           <p className="text-sm font-bold tracking-tight text-white">ApuCast</p>
-          <p className="text-[11px] text-slate-400">Clima en la Cordillera Blanca</p>
+          <p className="text-[11px] text-slate-400">Clima exacto para el campo</p>
         </div>
       </div>
 
