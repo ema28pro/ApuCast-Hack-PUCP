@@ -15,6 +15,13 @@ def _parse_csv(value: str) -> list[str]:
     return items or ["*"]
 
 
+def _normalize_url(value: str) -> str:
+    url = value.strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        url = f"http://{url}"
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     # Model & static paths
@@ -22,10 +29,16 @@ class Settings:
         os.getenv("APUCAST_STATIC_PATH", str(REPO_ROOT / "data" / "static.npz"))
     )
     model_path: Path = Path(
-        os.getenv("APUCAST_MODEL_PATH", str(REPO_ROOT / "models" / "v11"))
+        os.getenv("APUCAST_MODEL_PATH", str(REPO_ROOT / "models" / "v11_onnx"))
     )
     model_name: str = os.getenv("APUCAST_MODEL_NAME", "ApuCast-v11-3km")
     v11_max_seeds: int = int(os.getenv("APUCAST_V11_MAX_SEEDS", "1"))
+    # Container 1 -> Container 2 remote inference (Render 2-container split)
+    model_service_url: str = _normalize_url(os.getenv("APUCAST_MODEL_SERVICE_URL", ""))
+    model_service_token: str = os.getenv("APUCAST_MODEL_TOKEN", "")
+    model_service_timeout_s: float = float(
+        os.getenv("APUCAST_MODEL_TIMEOUT_S", "180.0")
+    )
 
     # Cache & GFS refresh
     cache_dir: Path = Path(

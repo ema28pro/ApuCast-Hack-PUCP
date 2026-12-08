@@ -49,6 +49,9 @@ async def lifespan(_app: FastAPI):
         settings.model_path,
         model_name=settings.model_name,
         v11_max_seeds=settings.v11_max_seeds,
+        model_service_url=settings.model_service_url,
+        model_service_token=settings.model_service_token,
+        model_service_timeout_s=settings.model_service_timeout_s,
     )
     _cache = ForecastCache(settings=settings, static=static, runner=runner)
 

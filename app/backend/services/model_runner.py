@@ -1,12 +1,14 @@
 """Pluggable model runner supporting ONNX Runtime (.onnx), TorchScript (.pt), and a local dev fallback."""
 from __future__ import annotations
 
+import io
 import logging
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+import requests
 
 from ..config import APP_DIR
 from .static_grid import StaticGrid
@@ -58,18 +60,34 @@ class ModelRunner:
         model_path: Path,
         model_name: str = "ApuCast-3km",
         v11_max_seeds: int = 1,
+        model_service_url: str = "",
+        model_service_token: str = "",
+        model_service_timeout_s: float = 180.0,
     ) -> None:
         self.model_path = model_path
         self.model_name = model_name
         self.v11_max_seeds = v11_max_seeds
+        self.model_service_url = model_service_url.rstrip("/")
+        self.model_service_token = model_service_token
+        self.model_service_timeout_s = model_service_timeout_s
         self.backend: str = "fallback"
         self.is_placeholder: bool = True
         self._ort_session = None
         self._torch_module = None
         self._v11_predictor = None
+        self._v11_onnx_predictor = None
         self._load()
 
     def _load(self) -> None:
+        # 0) Remote Container 2 (Render 2-container mode: zero torch, zero onnxruntime in Container 1)
+        if self.model_service_url:
+            self.backend = "remote_http"
+            self.is_placeholder = False
+            logger.info(
+                "Configured remote model inference service at %s", self.model_service_url
+            )
+            return
+
         if not self.model_path.exists():
             logger.warning(
                 "Model weights not found at %s. Running in fallback mode until final weights are added.",
@@ -79,8 +97,15 @@ class ModelRunner:
             self.is_placeholder = True
             return
 
-        # 1) Directory with v11_seed*.pt checkpoints
+        # 1) Directory with v11_onnx_meta.json (zero-PyTorch ONNX Runtime micro-batched)
         if self.model_path.is_dir():
+            if (self.model_path / "v11_onnx_meta.json").exists():
+                from .v11_onnx_runner import V11OnnxPredictor
+
+                self._v11_onnx_predictor = V11OnnxPredictor(self.model_path)
+                self.backend = "v11_onnx"
+                self.is_placeholder = False
+                return
             v11_files = sorted(self.model_path.glob("v11_seed*.pt"))
             if v11_files:
                 from .v11_model import V11EnsemblePredictor
@@ -160,7 +185,18 @@ class ModelRunner:
         """
         t0 = time.perf_counter()
 
+        if self.backend == "remote_http":
+            return self._predict_remote(Xw, static, X_raw, times_raw, target_times)
+
         if (
+            self.backend == "v11_onnx"
+            and self._v11_onnx_predictor is not None
+            and X_raw is not None
+            and times_raw is not None
+            and target_times is not None
+        ):
+            Y = self._v11_onnx_predictor.predict(X_raw, times_raw, target_times)
+        elif (
             self.backend == "v11_pytorch"
             and self._v11_predictor is not None
             and X_raw is not None
@@ -191,6 +227,66 @@ class ModelRunner:
 
         elapsed_ms = max(1, int(round((time.perf_counter() - t0) * 1000)))
         return Y, elapsed_ms
+
+    def _predict_remote(
+        self,
+        Xw: np.ndarray,
+        static: StaticGrid,
+        X_raw: np.ndarray | None,
+        times_raw: np.ndarray | None,
+        target_times: np.ndarray | None,
+    ) -> tuple[np.ndarray, int]:
+        """Delegate inference to Container 2 (`apucast-model`) with cold-start retry support."""
+        buf = io.BytesIO()
+        arrays: dict[str, np.ndarray] = {"Xw": Xw.astype(np.float32)}
+        if X_raw is not None:
+            arrays["X_raw"] = X_raw.astype(np.float32)
+        if times_raw is not None:
+            arrays["times_raw"] = np.asarray(times_raw)
+        if target_times is not None:
+            arrays["target_times"] = np.asarray(target_times)
+        np.savez_compressed(buf, **arrays)
+        payload = buf.getvalue()
+
+        headers = {"Content-Type": "application/octet-stream"}
+        if self.model_service_token:
+            headers["X-Model-Token"] = self.model_service_token
+
+        url = f"{self.model_service_url}/predict"
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            try:
+                t0 = time.perf_counter()
+                resp = requests.post(
+                    url,
+                    data=payload,
+                    headers=headers,
+                    timeout=self.model_service_timeout_s,
+                )
+                resp.raise_for_status()
+                with np.load(io.BytesIO(resp.content), allow_pickle=False) as out:
+                    Y = out["Y"].astype(np.float32)
+                    remote_ms = int(out["inference_ms"][0]) if "inference_ms" in out else int(
+                        round((time.perf_counter() - t0) * 1000)
+                    )
+                return Y, max(1, remote_ms)
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "Remote model call attempt %d/2 failed (%s); retrying...",
+                    attempt + 1,
+                    exc,
+                )
+                time.sleep(3.0)
+
+        logger.error(
+            "Remote model service %s unreachable (%s); falling back to baseline.",
+            url,
+            last_exc,
+        )
+        t0 = time.perf_counter()
+        Y = self._predict_fallback(Xw, static)
+        return Y, max(1, int(round((time.perf_counter() - t0) * 1000)))
 
     def _predict_fallback(self, Xw: np.ndarray, static: StaticGrid) -> np.ndarray:
         """Lapse-rate relief baseline used only when final model weights are not yet placed."""
