@@ -389,30 +389,30 @@ export default function WeatherSheet({
 
                 return (
                   <div
-                    className={`mt-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] md:mt-2.5 md:rounded-2xl md:px-3 md:py-2 md:text-xs ${alertBannerStyle(
+                    className={`mt-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] md:mt-2.5 md:rounded-2xl md:px-2.5 md:py-2 md:text-[12.5px] ${alertBannerStyle(
                       mainAlert.level,
                     )}`}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between gap-2 md:items-center">
                       <div className="flex min-w-0 items-start gap-1.5 md:gap-2">
                         <span className="mt-0.5">{alertIcon(mainAlert)}</span>
-                        <div className={`min-w-0 leading-snug ${expanded ? "" : "line-clamp-1 md:line-clamp-none"}`}>
+                        <div className={`min-w-0 leading-snug md:leading-[1.35] ${expanded ? "" : "line-clamp-1 md:line-clamp-none"}`}>
                           <span className="font-semibold">{displayTitle}: </span>
                           <span className="opacity-90">{displayAction}</span>
                         </div>
                       </div>
 
-                      {/* Controles discretos: horizontal en móvil, columna delgada en el borde derecho en PC */}
-                      <div className="flex shrink-0 items-center gap-1 md:flex-col md:items-center md:gap-1">
+                      {/* Controles discretos: horizontal en móvil, columna compacta en el borde derecho en PC */}
+                      <div className="flex shrink-0 items-center gap-1 md:flex-col md:items-center md:gap-[3px]">
                         <div
                           role="group"
                           aria-label="Idioma de la alerta"
-                          className="flex overflow-hidden rounded-lg border border-white/15 bg-slate-950/50 text-[9px] font-semibold md:w-7 md:flex-col"
+                          className="flex overflow-hidden rounded-md border border-white/15 bg-slate-950/50 text-[9px] font-semibold md:w-6 md:flex-col md:text-[8px] md:leading-none"
                         >
                           <button
                             type="button"
                             onClick={() => setBulletinLang("es")}
-                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-0.5 ${
+                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-[3px] ${
                               bulletinLang === "es"
                                 ? "bg-white/20 text-white"
                                 : "text-slate-300/75 hover:text-white"
@@ -423,7 +423,7 @@ export default function WeatherSheet({
                           <button
                             type="button"
                             onClick={() => setBulletinLang("qu")}
-                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-0.5 ${
+                            className={`px-1.5 py-0.5 text-center transition md:px-0 md:py-[3px] ${
                               bulletinLang === "qu"
                                 ? "bg-cyan-400/30 text-cyan-100"
                                 : "text-slate-300/75 hover:text-white"
@@ -438,16 +438,16 @@ export default function WeatherSheet({
                           onClick={handleSpeak}
                           aria-label={speaking ? "Detener audio" : "Escuchar alerta"}
                           title={speaking ? "Detener audio" : `Escuchar en ${bulletinLang === "qu" ? "Quechua" : "Español"}`}
-                          className={`flex h-6 w-6 items-center justify-center rounded-lg border transition md:h-7 md:w-7 ${
+                          className={`flex h-6 w-6 items-center justify-center rounded-md border transition md:h-5 md:w-6 ${
                             speaking
                               ? "border-cyan-400/60 bg-cyan-500/25 text-cyan-100"
                               : "border-white/15 bg-slate-950/50 text-slate-200 hover:bg-slate-950/80"
                           }`}
                         >
                           {speaking ? (
-                            <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                            <VolumeX className="h-3 w-3" aria-hidden="true" />
                           ) : (
-                            <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <Volume2 className="h-3 w-3" aria-hidden="true" />
                           )}
                         </button>
 
@@ -457,12 +457,12 @@ export default function WeatherSheet({
                           disabled={sharing}
                           aria-label="Compartir boletín por WhatsApp"
                           title="Compartir boletín (imagen + texto ES/QU) por WhatsApp"
-                          className="flex h-6 w-6 items-center justify-center rounded-lg border border-emerald-400/35 bg-emerald-500/20 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60 md:h-7 md:w-7"
+                          className="flex h-6 w-6 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/20 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60 md:h-5 md:w-6"
                         >
                           {sharing ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                           ) : (
-                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            <MessageCircle className="h-3 w-3" aria-hidden="true" />
                           )}
                         </button>
                       </div>
