@@ -16,6 +16,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 
 from .config import settings
 from .services.model_runner import ModelRunner
+from ..shared.bootstrap import ensure_model_weights, ensure_static_npz
 from ..shared.static_grid import StaticGrid, load_static_grid
 
 logging.basicConfig(
@@ -31,6 +32,8 @@ _runner: ModelRunner | None = None
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _static, _runner
+    ensure_static_npz(settings.static_npz_path)
+    ensure_model_weights(settings.model_path)
     _static = load_static_grid(settings.static_npz_path)
     # Never delegate recursively to a remote URL inside Container 2
     _runner = ModelRunner(

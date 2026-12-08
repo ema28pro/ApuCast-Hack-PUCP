@@ -19,6 +19,7 @@ from .schemas import (
 )
 from .services.forecast_cache import ForecastCache
 from ..model.services.model_runner import ModelRunner
+from ..shared.bootstrap import ensure_static_npz
 from ..shared.static_grid import load_static_grid
 
 logging.basicConfig(
@@ -44,6 +45,7 @@ async def _periodic_refresh_loop(cache: ForecastCache, interval_hours: float) ->
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _cache
+    await asyncio.to_thread(ensure_static_npz, settings.static_npz_path)
     static = load_static_grid(settings.static_npz_path)
     runner = ModelRunner(
         settings.model_path,
