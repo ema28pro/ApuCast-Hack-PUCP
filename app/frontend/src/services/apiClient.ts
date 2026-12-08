@@ -15,7 +15,7 @@ export function normalizeBase(raw: string | undefined): string {
   return raw.trim().replace(/\/+$/, "");
 }
 
-const BASE = normalizeBase(import.meta.env.VITE_API_BASE_URL);
+const BASE = normalizeBase(import.meta.env.VITE_API_BASE_URL) || "/api";
 const SECRET = (import.meta.env.VITE_API_SECRET ?? "").trim();
 
 function buildHeaders(): HeadersInit | undefined {
