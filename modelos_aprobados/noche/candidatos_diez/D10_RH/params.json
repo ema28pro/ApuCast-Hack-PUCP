@@ -1,0 +1,45 @@
+{
+ "name": "D10_RH",
+ "zip": "D10_RH/D10_RH.zip",
+ "csv_sha256": "c126768a8d39416d46d71aacf85be4f277775cc242d15c1675d7104001c0aac1",
+ "base": "P9 (59551046, public 0.52406)",
+ "weights_non00": {
+  "U": {
+   "P9": 0.7,
+   "UNet": 0.3,
+   "59423568": 0.0
+  },
+  "V": {
+   "P9": 0.72,
+   "UNet": 0.28,
+   "59423568": 0.0
+  },
+  "T": {
+   "P9": 0.75,
+   "UNet": 0.25,
+   "59423568": 0.0
+  },
+  "RH": {
+   "P9": 0.8,
+   "UNet": 0.0,
+   "59423568": 0.2
+  }
+ },
+ "rmsd_vs_P9_non00": [
+  0.5588,
+  0.091,
+  0.1757,
+  0.1513
+ ],
+ "expected_public_score": {
+  "pesimista": 0.52492,
+  "central": 0.52731,
+  "optimista": 0.52966
+ },
+ "beats_P9_0.52406": "en los 3 escenarios",
+ "unet_public_skill_scenarios": {
+  "pesimista": 0.49351,
+  "central": 0.50351,
+  "optimista": 0.51351
+ }
+}

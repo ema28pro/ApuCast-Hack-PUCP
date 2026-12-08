@@ -1,0 +1,152 @@
+[
+ {
+  "name": "D01_seguro",
+  "unet": {
+   "U": 0.18,
+   "V": 0.16,
+   "T": 0.17
+  },
+  "rh_59423568": 0.0,
+  "expected": {
+   "pesimista": 0.5249,
+   "central": 0.52634,
+   "optimista": 0.52776
+  },
+  "csv_sha256": "31dc116aab8116949609186eb1028bf8e65175c744b741e7bf1fb3c499511bfb"
+ },
+ {
+  "name": "D02",
+  "unet": {
+   "U": 0.22,
+   "V": 0.2,
+   "T": 0.2
+  },
+  "rh_59423568": 0.0,
+  "expected": {
+   "pesimista": 0.52486,
+   "central": 0.52662,
+   "optimista": 0.52836
+  },
+  "csv_sha256": "90369b20cb863d4c66eb27155b1f7a30d51598c457ba67a0dbd777860d5904c2"
+ },
+ {
+  "name": "D03",
+  "unet": {
+   "U": 0.25,
+   "V": 0.22,
+   "T": 0.22
+  },
+  "rh_59423568": 0.0,
+  "expected": {
+   "pesimista": 0.52479,
+   "central": 0.52675,
+   "optimista": 0.52869
+  },
+  "csv_sha256": "1fc4a78afd12036a14f07a619b7744d023d5678a366cac55a0969fe047d108bb"
+ },
+ {
+  "name": "D04",
+  "unet": {
+   "U": 0.28,
+   "V": 0.26,
+   "T": 0.24
+  },
+  "rh_59423568": 0.0,
+  "expected": {
+   "pesimista": 0.52465,
+   "central": 0.52688,
+   "optimista": 0.52909
+  },
+  "csv_sha256": "c03e788257e042d8289f1c25eae0bc7fc926e857ebf092f92a44f86182c1a4b8"
+ },
+ {
+  "name": "D05",
+  "unet": {
+   "U": 0.3,
+   "V": 0.28,
+   "T": 0.25
+  },
+  "rh_59423568": 0.0,
+  "expected": {
+   "pesimista": 0.52454,
+   "central": 0.52693,
+   "optimista": 0.52928
+  },
+  "csv_sha256": "069ed1176e71d276eb5b971c2140688a254f92afd333442d46b40f23b7d95848"
+ },
+ {
+  "name": "D06_RH",
+  "unet": {
+   "U": 0.18,
+   "V": 0.16,
+   "T": 0.17
+  },
+  "rh_59423568": 0.2,
+  "expected": {
+   "pesimista": 0.52528,
+   "central": 0.52672,
+   "optimista": 0.52814
+  },
+  "csv_sha256": "c50dd87d574b78b251be8ab588ea4cc090c6ab3e5b671c720a7f6d145b3062fa"
+ },
+ {
+  "name": "D07_RH",
+  "unet": {
+   "U": 0.22,
+   "V": 0.2,
+   "T": 0.2
+  },
+  "rh_59423568": 0.2,
+  "expected": {
+   "pesimista": 0.52524,
+   "central": 0.527,
+   "optimista": 0.52874
+  },
+  "csv_sha256": "865d3c45b7a679d1133b187a95ea5cbf96587e425a09af6fc4a06d934ff16d48"
+ },
+ {
+  "name": "D08_RH",
+  "unet": {
+   "U": 0.25,
+   "V": 0.22,
+   "T": 0.22
+  },
+  "rh_59423568": 0.2,
+  "expected": {
+   "pesimista": 0.52517,
+   "central": 0.52713,
+   "optimista": 0.52907
+  },
+  "csv_sha256": "1ee469c73778435cc24f6ddc324abd138808e999ff17a1707b09c4986466d239"
+ },
+ {
+  "name": "D09_RH",
+  "unet": {
+   "U": 0.28,
+   "V": 0.26,
+   "T": 0.24
+  },
+  "rh_59423568": 0.2,
+  "expected": {
+   "pesimista": 0.52503,
+   "central": 0.52726,
+   "optimista": 0.52947
+  },
+  "csv_sha256": "c87520e03d1576aa4056420c609722746d04ee6594a206207344e2d81ab9059c"
+ },
+ {
+  "name": "D10_RH",
+  "unet": {
+   "U": 0.3,
+   "V": 0.28,
+   "T": 0.25
+  },
+  "rh_59423568": 0.2,
+  "expected": {
+   "pesimista": 0.52492,
+   "central": 0.52731,
+   "optimista": 0.52966
+  },
+  "csv_sha256": "c126768a8d39416d46d71aacf85be4f277775cc242d15c1675d7104001c0aac1"
+ }
+]

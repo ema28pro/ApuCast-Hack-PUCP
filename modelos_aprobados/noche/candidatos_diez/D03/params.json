@@ -1,0 +1,40 @@
+{
+ "name": "D03",
+ "zip": "D03/D03.zip",
+ "csv_sha256": "1fc4a78afd12036a14f07a619b7744d023d5678a366cac55a0969fe047d108bb",
+ "base": "P9 (59551046, public 0.52406)",
+ "weights_non00": {
+  "U": {
+   "P9": 0.75,
+   "UNet": 0.25,
+   "59423568": 0.0
+  },
+  "V": {
+   "P9": 0.78,
+   "UNet": 0.22,
+   "59423568": 0.0
+  },
+  "T": {
+   "P9": 0.78,
+   "UNet": 0.22,
+   "59423568": 0.0
+  }
+ },
+ "rmsd_vs_P9_non00": [
+  0.0,
+  0.0801,
+  0.1464,
+  0.1188
+ ],
+ "expected_public_score": {
+  "pesimista": 0.52479,
+  "central": 0.52675,
+  "optimista": 0.52869
+ },
+ "beats_P9_0.52406": "en los 3 escenarios",
+ "unet_public_skill_scenarios": {
+  "pesimista": 0.49351,
+  "central": 0.50351,
+  "optimista": 0.51351
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "name": "D07_RH",
+ "zip": "D07_RH/D07_RH.zip",
+ "csv_sha256": "865d3c45b7a679d1133b187a95ea5cbf96587e425a09af6fc4a06d934ff16d48",
+ "base": "P9 (59551046, public 0.52406)",
+ "weights_non00": {
+  "U": {
+   "P9": 0.78,
+   "UNet": 0.22,
+   "59423568": 0.0
+  },
+  "V": {
+   "P9": 0.8,
+   "UNet": 0.2,
+   "59423568": 0.0
+  },
+  "T": {
+   "P9": 0.8,
+   "UNet": 0.2,
+   "59423568": 0.0
+  },
+  "RH": {
+   "P9": 0.8,
+   "UNet": 0.0,
+   "59423568": 0.2
+  }
+ },
+ "rmsd_vs_P9_non00": [
+  0.5588,
+  0.0728,
+  0.1288,
+  0.108
+ ],
+ "expected_public_score": {
+  "pesimista": 0.52524,
+  "central": 0.527,
+  "optimista": 0.52874
+ },
+ "beats_P9_0.52406": "en los 3 escenarios",
+ "unet_public_skill_scenarios": {
+  "pesimista": 0.49351,
+  "central": 0.50351,
+  "optimista": 0.51351
+ }
+}

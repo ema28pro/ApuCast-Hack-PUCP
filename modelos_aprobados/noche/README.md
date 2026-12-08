@@ -1,5 +1,7 @@
 # Envíos de la noche (8 dic 2026): P9 + UNet propio — runbook para subir
 
+> **Para subir a mano: usar `candidatos_diez/` (10 envíos ya construidos, todos > P9). Ver `candidatos_diez/README.md`.** Lo de abajo es el modo automático paso a paso (opcional).
+
 Competencia `hackathon-ia-pucp-2026`. Base: **P9 (0.52406, #7 público)**. Objetivo: top 5 (> 0.52618).
 Cada candidato es P9 con una parte de **nuestro UNet** (redes con pesos propios en `modelo_unet/pesos/`)
 mezclada **en una sola variable a la vez**, solo en filas no-00 UTC. Como cada variable suma aparte en la
