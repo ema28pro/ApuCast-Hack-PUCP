@@ -39,3 +39,7 @@ Explica el flujo de punta a punta: de dónde sale el GFS, cómo pasa por tu mode
 ## 6. Limitaciones y próximos pasos
 
 ¿Dónde falla o es menos confiable tu modelo o tu producto (zonas, variables, horas)? ¿Que podrías agregarle al producto? ¿Qué harían con más tiempo?
+
+- **Dominio geográfico actual (Cordillera Blanca, `70×35` celdas de 3 km):** el modelo fue entrenado exclusivamente con simulaciones WRF del proyecto AIRE-ANDINO sobre Áncash. Aunque las entradas de inferencia —pronóstico global GFS (Open-Meteo) y relieve DEM (SRTM/Copernicus)— existen gratis para todo el Perú, la arquitectura actual incorpora parámetros fijos por píxel (p. ej. `hour_bias`, `static_emb` y ejes PCA locales de viento del Callejón de Huaylas) que maximizan precisión en Áncash pero impiden trasladarla directamente a otra región sin recalibración.
+- **Próximo paso para escalar a todo el Perú (Cusco, Puno, Arequipa, etc.):** entrenar una variante 100% agnóstica a la ubicación (alimentada únicamente por `GFS + DEM + pendiente/orientación`, sin sesgos fijos por píxel) y validarla/calibrarla con nuevas simulaciones WRF o estaciones de SENAMHI de cada cuenca andina.
+- **Limitaciones metodológicas de alertas:** el índice compuesto `0–100` es un indicador heurístico propio para visualización multi-amenaza; las alertas detalladas siguen criterios documentados (SENAMHI para heladas, Escala Beaufort OMM para viento, NWS/Environment Canada para Wind Chill y Criterio Hutton para rancha — ver `app/backend/METODOLOGIA_ALERTAS.md`).
