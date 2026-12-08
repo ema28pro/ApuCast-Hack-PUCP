@@ -110,7 +110,7 @@ export function buildWhatsAppText(point: PointForecastDTO, hourIndex: number): s
   const rh = Math.round(h.rh_pct);
 
   const lines: string[] = [
-    `🏔️ *ApuCast · Boletín del Campo (3 km)*`,
+    `🏔️ *ApuCast · Boletín del Campo*`,
     `📍 *${point.nearest_landmark}* · ${timeLabel} (Hora Perú)`,
     `🌡️ Temp: *${t}°C* (Sens. ${feels}°C) · 💨 Viento: *${w} km/h* · 💧 Hum: *${rh}%*`,
   ];
@@ -277,7 +277,7 @@ export async function generateBulletinImage(
   ctx.fillText("ApuCast", 154, 96);
   ctx.fillStyle = "#94a3b8";
   ctx.font = "500 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("Clima exacto para el campo · 3 km", 154, 126);
+  ctx.fillText("Clima exacto para el campo", 154, 126);
 
   // Badge hora a la derecha
   ctx.textAlign = "right";
@@ -296,7 +296,7 @@ export async function generateBulletinImage(
 
   ctx.fillStyle = "#38bdf8";
   ctx.font = "600 24px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("CORDILLERA BLANCA · PRECISIÓN 3 KM", 92, 220);
+  ctx.fillText("CORDILLERA BLANCA · PERÚ", 92, 220);
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "800 54px system-ui, -apple-system, Segoe UI, sans-serif";
@@ -411,7 +411,7 @@ export async function generateBulletinImage(
   // Footer
   ctx.fillStyle = "#64748b";
   ctx.font = "500 22px system-ui, -apple-system, Segoe UI, sans-serif";
-  ctx.fillText("Pronóstico 3 km · IA-PUCP 2026 (Equipo ShadowBytes)", 64, H - 42);
+  ctx.fillText("ApuCast · Pronóstico del Perú para el campo", 64, H - 42);
   ctx.textAlign = "right";
   ctx.fillStyle = "#22d3ee";
   ctx.font = "700 24px system-ui, -apple-system, Segoe UI, sans-serif";

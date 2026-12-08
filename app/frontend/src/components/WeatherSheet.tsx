@@ -184,7 +184,7 @@ export default function WeatherSheet({
         <div className="p-2 md:p-3">
           {isOutside && (
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-100 md:mb-2.5 md:rounded-2xl md:px-3 md:py-2 md:text-xs">
-              <span>Sin cobertura 3 km en esta zona.</span>
+              <span>Aún no tenemos cobertura de alta precisión aquí.</span>
               <button
                 type="button"
                 onClick={onGoToCordillera}
