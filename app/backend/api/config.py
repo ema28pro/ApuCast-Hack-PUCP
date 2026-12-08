@@ -19,7 +19,8 @@ def _parse_csv(value: str) -> list[str]:
 def _normalize_url(value: str) -> str:
     url = value.strip().rstrip("/")
     if url and not url.startswith(("http://", "https://")):
-        url = f"http://{url}"
+        scheme = "http" if url.startswith(("localhost", "127.0.0.1")) else "https"
+        url = f"{scheme}://{url}"
     return url
 
 

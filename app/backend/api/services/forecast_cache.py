@@ -304,6 +304,10 @@ class ForecastCache:
                 else 0
             )
             diagnostics: list[str] = []
+            if self.temp_c is None:
+                diagnostics.append(
+                    "[CACHE_WARMING_UP] Descargando GFS e infiriendo pronóstico inicial en segundo plano."
+                )
             if self.static_report is not None and not getattr(self.static_report, "ok", True):
                 diagnostics.append(
                     f"[{getattr(self.static_report, 'code', 'STATIC_ERROR')}] "

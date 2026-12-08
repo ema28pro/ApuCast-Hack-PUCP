@@ -54,7 +54,7 @@ services:
         fromService:
           type: web
           name: apucast-model
-          property: hostport
+          property: host
       - key: APUCAST_MODEL_TOKEN
         fromService:
           type: web

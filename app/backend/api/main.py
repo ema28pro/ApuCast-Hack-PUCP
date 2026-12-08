@@ -42,6 +42,14 @@ async def _periodic_refresh_loop(cache: ForecastCache, interval_hours: float) ->
             logger.exception("Scheduled refresh failed: %s", exc)
 
 
+async def _initial_warmup(cache: ForecastCache) -> None:
+    logger.info("Starting non-blocking background forecast warm-up...")
+    try:
+        await asyncio.to_thread(cache.refresh, False)
+    except Exception as exc:
+        logger.exception("Initial background warm-up failed: %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     global _cache
@@ -59,20 +67,20 @@ async def lifespan(_app: FastAPI):
         settings=settings, static=static, runner=runner, static_report=static_report
     )
 
-    # Initial warm-up (runs in worker thread so event loop stays responsive)
-    await asyncio.to_thread(_cache.refresh, False)
-
+    # Non-blocking warm-up so Uvicorn binds the port and /health responds in <1s on Render Free
+    warmup_task = asyncio.create_task(_initial_warmup(_cache))
     refresh_task = asyncio.create_task(
         _periodic_refresh_loop(_cache, settings.refresh_interval_hours)
     )
     try:
         yield
     finally:
-        refresh_task.cancel()
-        try:
-            await refresh_task
-        except asyncio.CancelledError:
-            pass
+        for task in (warmup_task, refresh_task):
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
@@ -100,7 +108,7 @@ def _require_cache() -> ForecastCache:
     return _cache
 
 
-@app.get("/", include_in_schema=False)
+@app.api_route("/", methods=["GET", "HEAD"], include_in_schema=False)
 def root() -> dict[str, str]:
     return {
         "service": "ApuCast 3 km API",
@@ -124,7 +132,10 @@ def grid(
     hour_index: int = Query(default=0, ge=0, le=71),
     layer: LayerKey = Query(default="temp"),
 ) -> GridSnapshotDTO:
-    return _require_cache().get_grid_snapshot(hour_index=hour_index, layer=layer)
+    try:
+        return _require_cache().get_grid_snapshot(hour_index=hour_index, layer=layer)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.get("/point", response_model=PointForecastDTO)
@@ -135,9 +146,12 @@ def point(
     lon: float | None = Query(default=None),
     hour_index: int = Query(default=0, ge=0, le=71),
 ) -> PointForecastDTO:
-    return _require_cache().get_point_forecast(
-        row=row, col=col, lat=lat, lon=lon, hour_index=hour_index
-    )
+    try:
+        return _require_cache().get_point_forecast(
+            row=row, col=col, lat=lat, lon=lon, hour_index=hour_index
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @app.post("/refresh", response_model=RefreshResponseDTO)

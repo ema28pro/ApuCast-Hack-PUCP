@@ -15,7 +15,7 @@ COPY app/backend/__init__.py ./app/backend/__init__.py
 COPY app/backend/shared/ ./app/backend/shared/
 COPY app/backend/model/ ./app/backend/model/
 COPY data/ ./data/
-COPY models/ ./models/
+COPY models/production/ ./models/production/
 
 EXPOSE 8001
 CMD ["sh", "-c", "uvicorn app.backend.model.main:app --host 0.0.0.0 --port ${PORT:-8001} --workers 1"]
