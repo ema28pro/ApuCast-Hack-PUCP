@@ -30,8 +30,6 @@ export interface WeatherSheetProps {
   onHourChange: (hour: number) => void;
   tempMin: number;
   tempMax: number;
-  compareGfs: boolean;
-  onToggleCompareGfs: () => void;
   onGoToCordillera: () => void;
 }
 
@@ -77,8 +75,6 @@ export default function WeatherSheet({
   onHourChange,
   tempMin,
   tempMax,
-  compareGfs,
-  onToggleCompareGfs,
   onGoToCordillera,
 }: WeatherSheetProps) {
   const [expanded, setExpanded] = useState(false);
@@ -274,18 +270,6 @@ export default function WeatherSheet({
                       ))}
                     </div>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={onToggleCompareGfs}
-                    className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                      compareGfs
-                        ? "border-amber-400/60 bg-amber-500/20 text-amber-100"
-                        : "border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
-                    }`}
-                  >
-                    {compareGfs ? "Ocultar mapa normal (27 km)" : "Comparar con mapa normal (27 km)"}
-                  </button>
                 </div>
               )}
 

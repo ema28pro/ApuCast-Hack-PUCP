@@ -25,7 +25,6 @@ export default function App() {
 
   const [hourIndex, setHourIndex] = useState(0);
   const [viewMode, setViewMode] = useState<"2d" | "3d">("3d");
-  const [compareGfs, setCompareGfs] = useState(false);
 
   const [selected, setSelected] = useState<CellRef | null>(null);
   const [pin, setPin] = useState<MapPin | null>(null);
@@ -234,7 +233,7 @@ export default function App() {
         windSnapshot={windSnapshot}
         viewMode={viewMode}
         showGrid3km={true}
-        compareGfs={compareGfs}
+        compareGfs={false}
         selected={selected}
         pin={pin}
         onSelectCell={handleSelectCell}
@@ -310,8 +309,6 @@ export default function App() {
         onHourChange={setHourIndex}
         tempMin={tempSnapshot?.min_val ?? -4}
         tempMax={tempSnapshot?.max_val ?? 26}
-        compareGfs={compareGfs}
-        onToggleCompareGfs={() => setCompareGfs((v) => !v)}
         onGoToCordillera={() => meta && selectCordilleraDefault(meta)}
       />
 
