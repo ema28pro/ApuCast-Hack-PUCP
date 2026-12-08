@@ -15,14 +15,29 @@ logger = logging.getLogger("apucast.v11")
 VARS = ("RH", "T", "U", "V")
 
 
+def _finite_diff_1d(x: torch.Tensor, dim: int) -> torch.Tensor:
+    """Exact ONNX-exportable equivalent of torch.gradient(x, dim=dim)[0] (edge_order=1)."""
+    if dim == 1:
+        first = x[:, 1:2, :] - x[:, 0:1, :]
+        mid = 0.5 * (x[:, 2:, :] - x[:, :-2, :])
+        last = x[:, -1:, :] - x[:, -2:-1, :]
+        return torch.cat([first, mid, last], dim=1)
+    if dim == 2:
+        first = x[:, :, 1:2] - x[:, :, 0:1]
+        mid = 0.5 * (x[:, :, 2:] - x[:, :, :-2])
+        last = x[:, :, -1:] - x[:, :, -2:-1]
+        return torch.cat([first, mid, last], dim=2)
+    raise ValueError(f"Unsupported dim={dim}")
+
+
 def _compute_synoptic_fluid_maps(
     X_flat: torch.Tensor, mu_x: torch.Tensor, sd_x: torch.Tensor
 ) -> torch.Tensor:
     rh, t, u, v = X_flat[..., 0], X_flat[..., 1], X_flat[..., 2], X_flat[..., 3]
-    du_dx, dv_dy = torch.gradient(u, dim=2)[0], torch.gradient(v, dim=1)[0]
-    dv_dx, du_dy = torch.gradient(v, dim=2)[0], torch.gradient(u, dim=1)[0]
-    dt_dx, dt_dy = torch.gradient(t, dim=2)[0], torch.gradient(t, dim=1)[0]
-    drh_dx, drh_dy = torch.gradient(rh, dim=2)[0], torch.gradient(rh, dim=1)[0]
+    du_dx, dv_dy = _finite_diff_1d(u, dim=2), _finite_diff_1d(v, dim=1)
+    dv_dx, du_dy = _finite_diff_1d(v, dim=2), _finite_diff_1d(u, dim=1)
+    dt_dx, dt_dy = _finite_diff_1d(t, dim=2), _finite_diff_1d(t, dim=1)
+    drh_dx, drh_dy = _finite_diff_1d(rh, dim=2), _finite_diff_1d(rh, dim=1)
     w_sd = sd_x[2] + sd_x[3] + 1e-6
     return torch.stack(
         [
