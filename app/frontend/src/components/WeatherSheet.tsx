@@ -6,7 +6,6 @@ import {
   CloudFog,
   Compass,
   Droplets,
-  Layers,
   Loader2,
   MapPin,
   Moon,
@@ -229,6 +228,72 @@ export default function WeatherSheet({
                 </div>
               </div>
 
+              {/* Info extra desplegable ARRIBA en 3 píldoras horizontales (sin separador desconectado) */}
+              {expanded && (
+                <div className="mt-2.5 space-y-2">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="flex flex-col items-center rounded-2xl border border-slate-800 bg-slate-900/80 px-2 py-2 text-center">
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                        <Thermometer className="h-3 w-3 text-cyan-300" aria-hidden="true" />
+                        Sensación
+                      </span>
+                      <span className="mt-0.5 text-xs font-bold tabular-nums text-white">
+                        {activeHourly3km.feels_like_c.toFixed(1)}°C
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center rounded-2xl border border-slate-800 bg-slate-900/80 px-2 py-2 text-center">
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                        <Droplets className="h-3 w-3 text-sky-300" aria-hidden="true" />
+                        Humedad
+                      </span>
+                      <span className="mt-0.5 text-xs font-bold tabular-nums text-white">
+                        {Math.round(activeHourly3km.rh_pct)}%
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center rounded-2xl border border-slate-800 bg-slate-900/80 px-2 py-2 text-center">
+                      <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                        <Compass className="h-3 w-3 text-indigo-300" aria-hidden="true" />
+                        Viento {compassLabel(activeHourly3km.wind_dir_deg)}
+                      </span>
+                      <span className="mt-0.5 text-xs font-bold tabular-nums text-white">
+                        {activeHourly3km.wind_kmh.toFixed(0)} km/h
+                      </span>
+                    </div>
+                  </div>
+
+                  {point.alerts.length > 1 && (
+                    <div className="space-y-1.5">
+                      {point.alerts.slice(1).map((a, idx) => (
+                        <div
+                          key={idx}
+                          className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${alertBannerStyle(
+                            a.level,
+                          )}`}
+                        >
+                          <span className="mt-0.5">{alertIcon(a)}</span>
+                          <div>
+                            <p className="font-semibold">{a.title}</p>
+                            <p className="opacity-85">{a.detail}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onToggleCompareGfs}
+                    className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                      compareGfs
+                        ? "border-amber-400/60 bg-amber-500/20 text-amber-100"
+                        : "border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
+                    }`}
+                  >
+                    {compareGfs ? "Ocultar mapa normal (27 km)" : "Comparar con mapa normal (27 km)"}
+                  </button>
+                </div>
+              )}
+
               {/* Alerta principal en lenguaje claro */}
               {mainAlert && (
                 <div
@@ -280,82 +345,6 @@ export default function WeatherSheet({
                   })}
                 </div>
               </div>
-
-              {/* Panel expandible con stats extra */}
-              {expanded && (
-                <div className="mt-2.5 space-y-2.5 border-t border-slate-800 pt-2.5">
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2">
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                        <Thermometer className="h-3 w-3 text-cyan-300" aria-hidden="true" />
-                        Sensación térmica
-                      </div>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
-                        {activeHourly3km.feels_like_c.toFixed(1)} °C
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2">
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                        <Droplets className="h-3 w-3 text-sky-300" aria-hidden="true" />
-                        Humedad
-                      </div>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
-                        {Math.round(activeHourly3km.rh_pct)} %
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2">
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                        <Compass className="h-3 w-3 text-indigo-300" aria-hidden="true" />
-                        Viento ({compassLabel(activeHourly3km.wind_dir_deg)})
-                      </div>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
-                        {activeHourly3km.wind_kmh.toFixed(1)} km/h
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2">
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                        <Layers className="h-3 w-3 text-amber-300" aria-hidden="true" />
-                        Dif. vs normal
-                      </div>
-                      <p className="mt-0.5 text-sm font-bold tabular-nums text-white">
-                        {point.delta_vs_gfs_c > 0 ? "+" : ""}
-                        {point.delta_vs_gfs_c.toFixed(1)} °C
-                      </p>
-                    </div>
-                  </div>
-
-                  {point.alerts.length > 1 && (
-                    <div className="space-y-1.5">
-                      {point.alerts.slice(1).map((a, idx) => (
-                        <div
-                          key={idx}
-                          className={`flex items-start gap-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${alertBannerStyle(
-                            a.level,
-                          )}`}
-                        >
-                          <span className="mt-0.5">{alertIcon(a)}</span>
-                          <div>
-                            <p className="font-semibold">{a.title}</p>
-                            <p className="opacity-85">{a.detail}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={onToggleCompareGfs}
-                    className={`w-full rounded-xl border px-2.5 py-1.5 text-[11px] font-medium transition ${
-                      compareGfs
-                        ? "border-amber-400/60 bg-amber-500/20 text-amber-100"
-                        : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800"
-                    }`}
-                  >
-                    {compareGfs ? "Ocultar pronóstico normal (27 km)" : "Ver diferencia con pronóstico normal"}
-                  </button>
-                </div>
-              )}
             </>
           ) : (
             <p className="py-3 text-center text-xs text-slate-400">
