@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-slate-950 text-slate-100 antialiased;
+    overflow-wrap: break-word;
+    font-family:
+      "Inter",
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply border border-slate-800 bg-slate-900/85 shadow-panel backdrop-blur-md;
+  }
+
+  .chip {
+    @apply rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-5;
+  }
+}
+
+@layer utilities {
+  .scrollbar-slim {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(51 65 85) transparent;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-slate-700;
+  }
+
+  .scrollbar-slim::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/* MapLibre: controles y popup en clave oscura */
+.maplibregl-ctrl-group {
+  @apply border border-slate-700 bg-slate-900/90;
+}
+
+.maplibregl-ctrl-group button {
+  background-color: transparent;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgb(51 65 85);
+}
+
+.maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon,
+.maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
+  filter: invert(0.85);
+}
+
+.maplibregl-ctrl-attrib {
+  @apply bg-slate-950/70 text-[10px] text-slate-400;
+}
+
+.maplibregl-ctrl-attrib a {
+  @apply text-slate-400;
+}
+
+.maplibregl-canvas:focus {
+  outline: none;
+}
+
+/* Marcadores de landmarks (discretos) */
+.apu-marker {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.apu-marker-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  background: #22d3ee;
+  border: 1.5px solid #020617;
+  box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.22);
+  transition: box-shadow 0.2s ease;
+}
+
+.apu-marker-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: #e2e8f0;
+  background: rgba(2, 6, 23, 0.75);
+  border: 1px solid rgba(51, 65, 85, 0.8);
+  border-radius: 6px;
+  padding: 1px 5px;
+  white-space: nowrap;
+  backdrop-filter: blur(4px);
+}
+
+.apu-marker:hover .apu-marker-dot {
+  box-shadow: 0 0 0 5px rgba(34, 211, 238, 0.3);
+}
+
+.apu-marker:hover .apu-marker-label {
+  color: #67e8f9;
+  border-color: rgba(34, 211, 238, 0.5);
+}
+
+/*
+ * Anclaje a bordes con viewport-fit=cover: la UI flotante se aparta de notch /
+ * barra de estado / indicador de inicio (safe-area-inset).
+ */
+.topbar-anchor {
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+}
+
+.quick-anchor {
+  top: calc(88px + env(safe-area-inset-top, 0px));
+}
+
+.side-anchor {
+  top: calc(6rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+}
+
+.sidepanel-anchor {
+  top: calc(6rem + env(safe-area-inset-top, 0px));
+  right: calc(0.75rem + env(safe-area-inset-right, 0px));
+  bottom: calc(8rem + env(safe-area-inset-bottom, 0px));
+}
+
+.timeline-anchor {
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Slider del timeline: objetivo táctil >= 24px (WCAG 2.5.8) + foco visible */
+.timeline-slider {
+  min-block-size: 1.5rem;
+}
+
+.timeline-slider:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 3px;
+  border-radius: 9999px;
+}
