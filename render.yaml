@@ -8,8 +8,8 @@ services:
     plan: free
     region: oregon
     branch: backend
-    buildCommand: pip install --no-cache-dir -r app/backend/requirements-model.txt
-    startCommand: uvicorn app.backend.model_service:app --host 0.0.0.0 --port $PORT --workers 1
+    buildCommand: pip install --no-cache-dir -r app/backend/model/requirements.txt
+    startCommand: uvicorn app.backend.model.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -31,8 +31,8 @@ services:
     plan: free
     region: oregon
     branch: backend
-    buildCommand: pip install --no-cache-dir -r app/backend/requirements-api.txt
-    startCommand: uvicorn app.backend.main:app --host 0.0.0.0 --port $PORT --workers 1
+    buildCommand: pip install --no-cache-dir -r app/backend/api/requirements.txt
+    startCommand: uvicorn app.backend.api.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

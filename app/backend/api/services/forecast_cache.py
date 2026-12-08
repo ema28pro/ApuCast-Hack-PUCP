@@ -17,10 +17,13 @@ from ..schemas import (
     GridSnapshotDTO,
     HealthResponseDTO,
     HourlyPointStatDTO,
+    LandmarkDTO,
     LayerKey,
     PointForecastDTO,
 )
-from .model_runner import ModelRunner, _bilinear_gfs_to_wrf
+from ...model.services.model_runner import ModelRunner
+from ...shared.interpolation import bilinear_gfs_to_wrf
+from ...shared.static_grid import StaticGrid
 from .risk_engine import (
     build_point_alerts,
     compute_risk_grid,
@@ -28,7 +31,6 @@ from .risk_engine import (
     wind_dir_deg,
     wind_speed_kmh,
 )
-from .static_grid import StaticGrid
 
 if str(APP_DIR) not in sys.path:
     sys.path.insert(0, str(APP_DIR))
@@ -213,7 +215,7 @@ class ForecastCache:
 
         # Interpolated GFS 27 km temperature on the 70x35 grid (row 0 = north) for Δ comparison
         Xt_curr = Xw[:, -1]  # (N, 17, 13, 4), row 0 = north
-        gfs_interp_su = _bilinear_gfs_to_wrf(
+        gfs_interp_su = bilinear_gfs_to_wrf(
             Xt_curr, self.static.wrf_lats_south_up, self.static.wrf_lons
         )
         gfs_interp_temp_nu = (gfs_interp_su[:, ::-1, :, 1] - 273.15).astype(np.float32)
@@ -300,15 +302,30 @@ class ForecastCache:
 
     def get_meta(self) -> GridMetaDTO:
         with self._lock:
+            b = self.static.bounds
             return GridMetaDTO(
                 rows=70,
                 cols=35,
                 cell_size_km=3,
-                bounds=self.static.bounds,
+                bounds=GridBoundsDTO(
+                    north=b.north, south=b.south, west=b.west, east=b.east
+                ),
                 hours_available=len(self.timestamps_lima),
                 timestamps_lima=list(self.timestamps_lima),
                 dem=np.round(self.static.dem_north_up, 1).tolist(),
-                landmarks=self.static.landmarks,
+                landmarks=[
+                    LandmarkDTO(
+                        id=lm.id,
+                        name=lm.name,
+                        category=lm.category,  # type: ignore[arg-type]
+                        lat=lm.lat,
+                        lon=lm.lon,
+                        elevation_m=lm.elevation_m,
+                        row=lm.row,
+                        col=lm.col,
+                    )
+                    for lm in self.static.landmarks
+                ],
             )
 
     def get_grid_snapshot(self, hour_index: int, layer: LayerKey) -> GridSnapshotDTO:

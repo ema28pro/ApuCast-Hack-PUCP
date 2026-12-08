@@ -7,9 +7,27 @@ from pathlib import Path
 
 import numpy as np
 
-from ..schemas import GridBoundsDTO, LandmarkDTO
-
 logger = logging.getLogger("apucast.static")
+
+
+@dataclass(frozen=True)
+class StaticBounds:
+    north: float
+    south: float
+    west: float
+    east: float
+
+
+@dataclass(frozen=True)
+class StaticLandmark:
+    id: str
+    name: str
+    category: str
+    lat: float
+    lon: float
+    elevation_m: float
+    row: int
+    col: int
 
 # Default approximate Cordillera Blanca WRF 3 km bounds (used only if data/static.npz is missing)
 DEFAULT_SOUTH = -10.50
@@ -39,8 +57,8 @@ class StaticGrid:
     # API orientation: row 0 = north
     dem_north_up: np.ndarray        # (70, 35) float32
     lats_north_up: np.ndarray       # (70,) float32 descending
-    bounds: GridBoundsDTO
-    landmarks: list[LandmarkDTO]
+    bounds: StaticBounds
+    landmarks: list[StaticLandmark]
     is_synthetic: bool
 
     def as_kaggle_static_dict(self) -> dict[str, np.ndarray]:
@@ -114,20 +132,20 @@ def load_static_grid(static_path: Path) -> StaticGrid:
     dem_nu = dem_su[::-1, :].copy()
     lats_nu = lats_su[::-1].copy()
 
-    bounds = GridBoundsDTO(
+    bounds = StaticBounds(
         north=round(float(lats_nu[0]), 5),
         south=round(float(lats_nu[-1]), 5),
         west=round(float(lons[0]), 5),
         east=round(float(lons[-1]), 5),
     )
 
-    landmarks: list[LandmarkDTO] = []
+    landmarks: list[StaticLandmark] = []
     for raw in RAW_LANDMARKS:
         row = int(np.argmin(np.abs(lats_nu - raw["lat"])))
         col = int(np.argmin(np.abs(lons - raw["lon"])))
         elev = float(dem_nu[row, col]) if not is_synthetic else float(raw["elevation_m"])
         landmarks.append(
-            LandmarkDTO(
+            StaticLandmark(
                 id=raw["id"],
                 name=raw["name"],
                 category=raw["category"],

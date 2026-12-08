@@ -16,7 +16,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Response
 
 from .config import settings
 from .services.model_runner import ModelRunner
-from .services.static_grid import StaticGrid, load_static_grid
+from ..shared.static_grid import StaticGrid, load_static_grid
 
 logging.basicConfig(
     level=logging.INFO,

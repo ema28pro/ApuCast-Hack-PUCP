@@ -5,7 +5,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-BACKEND_DIR = Path(__file__).resolve().parent
+API_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = API_DIR.parent
 APP_DIR = BACKEND_DIR.parent
 REPO_ROOT = APP_DIR.parent
 
@@ -42,7 +43,7 @@ class Settings:
 
     # Cache & GFS refresh
     cache_dir: Path = Path(
-        os.getenv("APUCAST_CACHE_DIR", str(BACKEND_DIR / "cache"))
+        os.getenv("APUCAST_CACHE_DIR", str(API_DIR / "cache"))
     )
     forecast_hours: int = int(os.getenv("APUCAST_FORECAST_HOURS", "48"))
     refresh_interval_hours: float = float(

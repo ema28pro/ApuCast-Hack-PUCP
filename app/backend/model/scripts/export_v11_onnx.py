@@ -28,11 +28,11 @@ import onnxruntime as ort
 import torch
 import torch.nn as nn
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from app.backend.services.v11_model import DailyTrajectoryUNetV11, EDSRBlock, VARS  # noqa: E402
+from app.backend.model.services.v11_model import DailyTrajectoryUNetV11, EDSRBlock, VARS  # noqa: E402
 
 
 def fuse_layerscale_in_place(model: nn.Module) -> int:

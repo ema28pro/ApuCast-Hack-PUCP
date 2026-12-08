@@ -18,8 +18,8 @@ from .schemas import (
     RefreshResponseDTO,
 )
 from .services.forecast_cache import ForecastCache
-from .services.model_runner import ModelRunner
-from .services.static_grid import load_static_grid
+from ..model.services.model_runner import ModelRunner
+from ..shared.static_grid import load_static_grid
 
 logging.basicConfig(
     level=logging.INFO,
