@@ -60,9 +60,38 @@ ApuCast-Hack-PUCP/
 | `APUCAST_CORS_ORIGINS` | `*` | Orígenes CORS separados por coma (ej. tu dominio de Cloudflare Pages). |
 | `APUCAST_REFRESH_TOKEN` | *(vacío)* | Header `X-Refresh-Token` opcional para proteger `POST /refresh`. |
 
-## Despliegue en Hugging Face Spaces (Docker)
+## Exportación reproducible a ONNX (para Render Free · 512 MB RAM)
 
-1. Crea un Space nuevo en Hugging Face con SDK **Docker** (CPU Basic: 16 GB RAM, 2 vCPU gratis).
-2. Sube el contenido del repo (con `app/backend/Dockerfile` copiado como `Dockerfile` en la raíz del Space, más `data/static.npz` y `models/modelo_final.onnx`).
-3. El contenedor levanta en el puerto `7860` (`https://<tu-space>.hf.space`).
-4. Configura un ping gratis (ej. UptimeRobot / cron-job.org) a `GET /health` cada 12–24 h para evitar que el Space duerma tras 48 h de inactividad.
+Para correr el Contenedor 2 sin `torch` y bajo ~220 MB de RAM, ejecuta el script reproducible que fusiona LayerScale (`EDSRBlock.gamma`) y exporta los snapshots EMA a ONNX cuantizado INT8:
+
+```bash
+python app/backend/scripts/export_v11_onnx.py \
+  --ckpt models/v11/v11_seed0.pt \
+  --out-dir models/v11_onnx \
+  --quantize-int8
+```
+
+Esto genera `models/v11_onnx/*.onnx` y `models/v11_onnx/v11_onnx_meta.json` con el reporte de verificación numérica contra PyTorch y latencia CPU por día.
+
+## Despliegue en Render Free (2 Contenedores)
+
+Usa el Blueprint [render.yaml](../../render.yaml) en la raíz del repositorio:
+
+1. **Contenedor 2 (`apucast-model` — `app/backend/model_service.py`):**
+   - `pip install -r app/backend/requirements-model.txt` (`onnxruntime` + `numpy`, cero `torch`).
+   - Inferencia por micro-lotes de 1 día + `gc.collect()`. Puede dormir libremente entre ciclos GFS de 6 h.
+2. **Contenedor 1 (`apucast-api` — `app/backend/main.py`):**
+   - `pip install -r app/backend/requirements-api.txt` (~70 MB RAM, cero `torch`, cero `onnxruntime`).
+   - Llama en segundo plano a `APUCAST_MODEL_SERVICE_URL/predict` cada 6 h y atiende al frontend en `< 20 ms` desde RAM.
+   - Configura un ping gratis (UptimeRobot / cron-job.org) a `GET /health` cada **10 min** solo para `apucast-api`.
+
+### Probar ambos contenedores en local
+
+Terminal 1 (Contenedor 2 — Modelo):
+```bash
+uvicorn app.backend.model_service:app --port 8001
+```
+Terminal 2 (Contenedor 1 — API + Caché):
+```bash
+APUCAST_MODEL_SERVICE_URL=http://127.0.0.1:8001 uvicorn app.backend.main:app --port 8000
+```

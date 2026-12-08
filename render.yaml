@@ -1,0 +1,59 @@
+# Render Blueprint — ApuCast 2-Container Free Architecture
+# Deploy both services in 1 click from Render -> Blueprints -> New Blueprint Instance.
+services:
+  # Container 2: Dedicated ONNX inference microservice (sleeps between 6h GFS cycles)
+  - type: web
+    name: apucast-model
+    runtime: python
+    plan: free
+    region: oregon
+    branch: backend
+    buildCommand: pip install --no-cache-dir -r app/backend/requirements-model.txt
+    startCommand: uvicorn app.backend.model_service:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: APUCAST_MODEL_PATH
+        value: models/v11_onnx
+      - key: APUCAST_MODEL_NAME
+        value: ApuCast-v11-3km-ONNX
+      - key: APUCAST_STATIC_PATH
+        value: data/static.npz
+      - key: APUCAST_MODEL_TOKEN
+        generateValue: true
+
+  # Container 1: Always-awake lightweight API + RAM cache (~70 MB RAM, <20 ms responses)
+  # Ping GET /health every 10 min via cron-job.org / UptimeRobot to keep awake on Render Free.
+  - type: web
+    name: apucast-api
+    runtime: python
+    plan: free
+    region: oregon
+    branch: backend
+    buildCommand: pip install --no-cache-dir -r app/backend/requirements-api.txt
+    startCommand: uvicorn app.backend.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: APUCAST_MODEL_NAME
+        value: ApuCast-v11-3km-ONNX
+      - key: APUCAST_STATIC_PATH
+        value: data/static.npz
+      - key: APUCAST_FORECAST_HOURS
+        value: "48"
+      - key: APUCAST_REFRESH_HOURS
+        value: "6.0"
+      - key: APUCAST_CORS_ORIGINS
+        value: "*"
+      - key: APUCAST_MODEL_SERVICE_URL
+        fromService:
+          type: web
+          name: apucast-model
+          property: hostport
+      - key: APUCAST_MODEL_TOKEN
+        fromService:
+          type: web
+          name: apucast-model
+          envVarKey: APUCAST_MODEL_TOKEN
