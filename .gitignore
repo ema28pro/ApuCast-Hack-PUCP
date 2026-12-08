@@ -7,6 +7,8 @@ data/*
 # Caché del GFS y salidas del producto
 gfs_cache.npz
 salidas/
+app/backend/cache/
+app/backend/api/cache/
 
 # Python
 __pycache__/
@@ -18,3 +20,10 @@ venv/
 # Claves y entorno
 .env
 kaggle.json
+others/
+
+# Submissions y artefactos locales
+submissions/
+experiments/
+models/v11/
+models/v11_onnx/
