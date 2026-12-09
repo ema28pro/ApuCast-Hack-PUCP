@@ -240,6 +240,8 @@ class ModelRunner:
                 X_raw=X_raw,
                 times_raw=times_raw,
                 target_times=target_times,
+                wrf_lats_south_up=static.wrf_lats_south_up,
+                wrf_lons=static.wrf_lons,
             )
         elif self.backend == "onnx" and self._ort_session is not None:
             input_names = [inp.name for inp in self._ort_session.get_inputs()]

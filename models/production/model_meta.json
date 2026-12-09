@@ -1,6 +1,6 @@
 {
-  "architecture": "DailyTrajectoryUNetV11+P9",
-  "source_checkpoint": "v11_seed0.pt + pesos_P9.pt",
+  "architecture": "D01_seguro (P9 + UNet F01)",
+  "source_checkpoint": "v11_seed0.pt + pesos_P9.pt + F01_unet_reg/weights_seed0.pt + pesos_D01.pt",
   "base_ch": 56,
   "quantized_int8": true,
   "opset": 17,
@@ -88,5 +88,46 @@
       "T": -0.122
     },
     "wind_scale_non00": 1.05
+  },
+  "d01_blend": {
+    "name": "D01_seguro",
+    "public_score": 0.52502,
+    "onnx_file": "d01_unet_f01_int8.onnx",
+    "weights_file": "d01_calibration/pesos_D01.pt",
+    "window": [
+      -6,
+      -3,
+      -1,
+      0,
+      1,
+      3,
+      6
+    ],
+    "gm": [
+      74.97223663330078,
+      266.8450927734375,
+      -0.09088998287916183,
+      -0.03859579935669899
+    ],
+    "gs": [
+      15.701210021972656,
+      16.83099365234375,
+      1.6865028142929077,
+      1.1464476585388184
+    ],
+    "rs": [
+      14.447175025939941,
+      3.500244140625,
+      2.424300193786621,
+      2.3423540592193604
+    ],
+    "unet_weights_non00": {
+      "RH": 0.0,
+      "T": 0.17,
+      "U": 0.18,
+      "V": 0.16
+    },
+    "size_mb": 3.52,
+    "onnx_mae": 0.00758
   }
 }

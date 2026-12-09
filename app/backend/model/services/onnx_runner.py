@@ -14,10 +14,13 @@ from __future__ import annotations
 import gc
 import json
 import logging
+import math
 from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
+
+from ...shared.interpolation import bilinear_gfs_to_wrf, smooth_2d
 
 logger = logging.getLogger("apucast.onnx_runner")
 
@@ -80,6 +83,14 @@ class OnnxBundlePredictor:
             else None
         )
         self.postprocess: dict | None = meta.get("postprocess")
+        self.d01_blend: dict | None = meta.get("d01_blend")
+        self.d01_onnx_path: Path | None = None
+        if isinstance(self.d01_blend, dict) and self.d01_blend.get("onnx_file"):
+            cand = bundle_dir / str(self.d01_blend["onnx_file"])
+            if cand.exists():
+                self.d01_onnx_path = cand
+            else:
+                logger.warning("d01_blend referenced missing ONNX file '%s'; skipping UNet blend.", cand)
 
         # Support either per-variable snapshots (`var_to_ep` + `ep_files`) or a single ONNX file (`onnx_file`)
         if "ep_files" in meta and "var_to_ep" in meta:
@@ -105,13 +116,14 @@ class OnnxBundlePredictor:
             )
 
         logger.info(
-            "Initialized OnnxBundlePredictor from %s (arch=%s, mode=%s, groups=%s, int8=%s, postprocess=%s)",
+            "Initialized OnnxBundlePredictor from %s (arch=%s, mode=%s, groups=%s, int8=%s, postprocess=%s, d01_blend=%s)",
             bundle_dir,
             self.architecture,
             self.input_mode,
             sorted(self.group_files.keys()),
             self.quantized_int8,
             self.postprocess.get("name") if isinstance(self.postprocess, dict) else None,
+            self.d01_blend.get("name") if self.d01_onnx_path is not None and isinstance(self.d01_blend, dict) else None,
         )
 
     def _make_session(self, onnx_path: Path) -> ort.InferenceSession:
@@ -175,6 +187,122 @@ class OnnxBundlePredictor:
         out[..., 0] = np.clip(out[..., 0], 0.0, 100.0)
         return out.astype(np.float32)
 
+    @staticmethod
+    def _unet_static_features(
+        dem_south_up: np.ndarray,
+        wrf_lats_south_up: np.ndarray,
+        wrf_lons: np.ndarray,
+    ) -> np.ndarray:
+        """Build the 8 normalized terrain channels (8, 70, 35) matching `lab.static_features`."""
+        dem = dem_south_up.astype(np.float64)
+        la, lo = np.meshgrid(
+            wrf_lats_south_up.astype(np.float64),
+            wrf_lons.astype(np.float64),
+            indexing="ij",
+        )
+        gy, gx = np.gradient(dem)
+        slope = np.hypot(gx, gy)
+        asp = np.arctan2(gy, gx)
+        feats = [
+            dem,
+            slope,
+            np.sin(asp) * slope,
+            np.cos(asp) * slope,
+            la,
+            lo,
+            dem - smooth_2d(dem, 5),
+            dem - smooth_2d(dem, 11),
+        ]
+        normed = [(f - f.mean()) / (f.std() + 1e-6) for f in feats]
+        return np.stack(normed, axis=0).astype(np.float32)  # (8, 70, 35)
+
+    def _apply_d01_unet_blend(
+        self,
+        p9_out: np.ndarray,
+        X_raw: np.ndarray,
+        times_raw: np.ndarray,
+        target_times: np.ndarray,
+        dem_south_up: np.ndarray,
+        wrf_lats_south_up: np.ndarray | None,
+        wrf_lons: np.ndarray | None,
+        micro_batch: int = 8,
+    ) -> np.ndarray:
+        """Run the quantized UNet F01 ONNX model and blend with P9 using D01_seguro weights."""
+        if (
+            self.d01_onnx_path is None
+            or not isinstance(self.d01_blend, dict)
+            or wrf_lats_south_up is None
+            or wrf_lons is None
+        ):
+            return p9_out
+
+        cfg = self.d01_blend
+        window = [int(k) for k in cfg.get("window", [-6, -3, -1, 0, 1, 3, 6])]
+        gm = np.asarray(cfg["gm"], dtype=np.float32)
+        gs = np.asarray(cfg["gs"], dtype=np.float32)
+        rs = np.asarray(cfg["rs"], dtype=np.float32)
+        w_map = cfg.get("unet_weights_non00", {}) or {}
+
+        # Interpolate GFS raw timeline (T, 17, 13, 4) -> WRF 3 km grid (T, 70, 35, 4)
+        G_raw = bilinear_gfs_to_wrf(X_raw.astype(np.float32), wrf_lats_south_up, wrf_lons)
+        Gn = ((G_raw - gm) / gs).transpose(0, 3, 1, 2).astype(np.float32)  # (T, 4, 70, 35)
+        st = self._unet_static_features(dem_south_up, wrf_lats_south_up, wrf_lons)  # (8, 70, 35)
+
+        t_str = [str(t) for t in times_raw]
+        pos = {s: i for i, s in enumerate(t_str)}
+        n_tl = len(t_str)
+        hours_tl = np.array([int(s[-2:]) for s in t_str], dtype=np.int32)
+        day0_tl = np.maximum(np.arange(n_tl, dtype=np.int32) - hours_tl, 0)
+
+        tg_idx = np.array([pos[str(t)] for t in target_times], dtype=np.int32)
+        N = len(tg_idx)
+        unet_pred = np.zeros((N, 70, 35, 4), dtype=np.float32)
+
+        sess = self._make_session(self.d01_onnx_path)
+        inp_name = sess.get_inputs()[0].name
+        try:
+            for start in range(0, N, micro_batch):
+                end = min(N, start + micro_batch)
+                b_idx = tg_idx[start:end]
+                B = len(b_idx)
+                parts = [Gn[np.clip(b_idx + k, 0, n_tl - 1)] for k in window]
+                parts.append(Gn[day0_tl[b_idx]])
+                parts.append(np.broadcast_to(st[None, ...], (B, 8, 70, 35)))
+                h = hours_tl[b_idx].astype(np.float32)
+                ang = (2.0 * math.pi * h / 24.0).astype(np.float32)
+                tf = np.stack([np.sin(ang), np.cos(ang), h / 24.0], axis=1)[:, :, None, None]
+                parts.append(np.broadcast_to(tf, (B, 3, 70, 35)))
+                x_cat = np.concatenate(parts, axis=1).astype(np.float32)  # (B, 43, 70, 35)
+                # Edge-replicate pad (70, 35) -> (72, 40) matching cnn.py F.pad(x, (0, 5, 0, 2), mode='replicate')
+                x_pad = np.pad(x_cat, ((0, 0), (0, 0), (0, 2), (0, 5)), mode="edge")
+                res = sess.run(None, {inp_name: x_pad})[0][:, :, :70, :35]  # (B, 4, 70, 35)
+                res_hwc = res.transpose(0, 2, 3, 1) * rs
+                unet_pred[start:end] = G_raw[b_idx] + res_hwc
+                del x_cat, x_pad, res, res_hwc
+        finally:
+            del sess
+            gc.collect()
+
+        # Blend D01_seguro on non-00 UTC hours, preserving P9's exact per-variable mean
+        out = p9_out.astype(np.float64, copy=True)
+        hours_tg = np.array([int(str(t)[-2:]) for t in target_times], dtype=np.int32)
+        not00 = hours_tg != 0
+        if np.any(not00):
+            for vi, v in enumerate(VARS):
+                w = float(w_map.get(v, 0.0))
+                if w <= 0.0:
+                    continue
+                p9_slice = out[not00, ..., vi]
+                u_slice = unet_pred[not00, ..., vi].astype(np.float64)
+                # Mean-shift UNet to match P9 mean (exact D01_seguro recipe in diez.py)
+                u_shifted = u_slice + (p9_slice.mean() - u_slice.mean())
+                out[not00, ..., vi] = (1.0 - w) * p9_slice + w * u_shifted
+
+        out[..., 0] = np.clip(out[..., 0], 0.0, 100.0)
+        del unet_pred, G_raw, Gn
+        gc.collect()
+        return out.astype(np.float32)
+
     def predict(
         self,
         Xw: np.ndarray,
@@ -182,6 +310,8 @@ class OnnxBundlePredictor:
         X_raw: np.ndarray | None = None,
         times_raw: np.ndarray | None = None,
         target_times: np.ndarray | None = None,
+        wrf_lats_south_up: np.ndarray | None = None,
+        wrf_lons: np.ndarray | None = None,
     ) -> np.ndarray:
         """Run micro-batched ONNX inference and return (N, 70, 35, 4) with row 0 = south."""
         if (
@@ -190,7 +320,16 @@ class OnnxBundlePredictor:
             and times_raw is not None
             and target_times is not None
         ):
-            return self._predict_daily_24h(X_raw, times_raw, target_times)
+            out = self._predict_daily_24h(X_raw, times_raw, target_times)
+            return self._apply_d01_unet_blend(
+                out,
+                X_raw=X_raw,
+                times_raw=times_raw,
+                target_times=target_times,
+                dem_south_up=dem_south_up,
+                wrf_lats_south_up=wrf_lats_south_up,
+                wrf_lons=wrf_lons,
+            )
         return self._predict_window_3h(Xw, dem_south_up)
 
     def _predict_daily_24h(
