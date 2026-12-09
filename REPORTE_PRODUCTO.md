@@ -1,6 +1,6 @@
 # Reporte del producto · ShadowBytes (ApuCast)
 
-**Integrantes:** `[Completar nombres de los integrantes]`
+**Integrantes:** Emanuel López Franco, Manuel Vilcazan Mendoza, Arthur, Daniel Lazaro
 **Producto:** https://apucast.vercel.app (API: https://apucast-api.onrender.com · Modelo: https://apucast-model.onrender.com)
 **Video pitch:** `[pegar link al video pitch]`
 

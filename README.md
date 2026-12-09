@@ -165,5 +165,5 @@ Carhuancho, C., Villanueva, E., Yarlequé, C., Principe, R. E., & Castromonte, M
 
 - **Emanuel López Franco** — [@ema28pro](https://github.com/ema28pro)
 - **Manuel Vilcazan Mendoza** — [@phaletasss-max](https://github.com/phaletasss-max)
-- **Arthur** — `[@github-arthur](https://github.com/usuario)`
-- **Daniel** — `[@github-daniel](https://github.com/usuario)`
+- **Arthur** — [@Arthur-zzz-04](https://github.com/Arthur-zzz-04)
+- **Daniel Lazaro** — [@danielemento1byte](https://github.com/danielemento1byte)
