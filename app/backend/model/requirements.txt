@@ -1,0 +1,7 @@
+# Container 2 (apucast-model): Dedicated ONNX inference microservice (< 250 MB RAM on Render Free)
+# ZERO torch
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+numpy>=1.26,<3.0
+requests>=2.31,<3.0
+onnxruntime>=1.18,<2.0

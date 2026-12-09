@@ -1,0 +1,92 @@
+{
+  "architecture": "DailyTrajectoryUNetV11+P9",
+  "source_checkpoint": "v11_seed0.pt + pesos_P9.pt",
+  "base_ch": 56,
+  "quantized_int8": true,
+  "opset": 17,
+  "var_to_ep": {
+    "RH": 52,
+    "T": 55,
+    "U": 46,
+    "V": 46
+  },
+  "ep_files": {
+    "46": "v11_ep46_int8.onnx",
+    "52": "v11_ep52_int8.onnx",
+    "55": "v11_ep55_int8.onnx"
+  },
+  "lo_clip": [
+    0.0,
+    256.9781494140625,
+    -22.14757537841797,
+    -19.359477996826172
+  ],
+  "hi_clip": [
+    100.0,
+    304.58441162109375,
+    29.22421646118164,
+    19.228960037231445
+  ],
+  "total_size_mb": 15.15,
+  "verification": {
+    "46": {
+      "file": "v11_ep46_int8.onnx",
+      "size_mb": 5.05,
+      "fused_edsr_blocks": 25,
+      "fusion_max_abs_diff": 6.1e-05,
+      "onnx_max_abs_diff": 2.01277,
+      "onnx_mae_per_var": {
+        "RH": 0.30583,
+        "T": 0.08096,
+        "U": 0.06526,
+        "V": 0.05457
+      },
+      "cpu_1day_ms": 16039.6
+    },
+    "52": {
+      "file": "v11_ep52_int8.onnx",
+      "size_mb": 5.05,
+      "fused_edsr_blocks": 25,
+      "fusion_max_abs_diff": 6.1e-05,
+      "onnx_max_abs_diff": 2.00264,
+      "onnx_mae_per_var": {
+        "RH": 0.32199,
+        "T": 0.08203,
+        "U": 0.06978,
+        "V": 0.05957
+      },
+      "cpu_1day_ms": 12957.4
+    },
+    "55": {
+      "file": "v11_ep55_int8.onnx",
+      "size_mb": 5.05,
+      "fused_edsr_blocks": 25,
+      "fusion_max_abs_diff": 6.1e-05,
+      "onnx_max_abs_diff": 1.8716,
+      "onnx_mae_per_var": {
+        "RH": 0.33598,
+        "T": 0.08163,
+        "U": 0.07233,
+        "V": 0.06211
+      },
+      "cpu_1day_ms": 11290.4
+    }
+  },
+  "input_mode": "daily_24h",
+  "postprocess": {
+    "name": "P9_V11_debias_windx105",
+    "kaggle_submission_id": "59551046",
+    "public_score": 0.52406,
+    "weights_file": "p9_calibration/pesos_P9.pt",
+    "offsets_non00": {
+      "RH": 1.784,
+      "T": -0.122,
+      "V": -0.033
+    },
+    "offsets_00utc": {
+      "RH": 1.784,
+      "T": -0.122
+    },
+    "wind_scale_non00": 1.05
+  }
+}

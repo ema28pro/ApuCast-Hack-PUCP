@@ -1,0 +1,62 @@
+# Render Blueprint — ApuCast 2-Container Docker Free Architecture
+# Both services use the repo root (`.`) as Docker build context and their own Dockerfile.
+services:
+  # Container 2: Dedicated ONNX inference microservice (sleeps between 6h GFS cycles)
+  - type: web
+    name: apucast-model
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: backend
+    dockerContext: .
+    dockerfilePath: app/backend/model/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APUCAST_MODEL_PATH
+        value: models/production
+      - key: APUCAST_MODEL_NAME
+        value: ApuCast-3km-ONNX
+      - key: APUCAST_STATIC_PATH
+        value: data/static.npz
+      - key: APUCAST_MODEL_TOKEN
+        generateValue: true
+      # Set these in Render Dashboard (never committed to git)
+      - key: KAGGLE_API_TOKEN
+        sync: false
+      - key: APUCAST_WEIGHTS_URL
+        sync: false
+
+  # Container 1: Always-awake lightweight API + RAM cache (~70 MB RAM, <20 ms responses)
+  # Ping GET /health every 10 min via cron-job.org / UptimeRobot to keep awake on Render Free.
+  - type: web
+    name: apucast-api
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: backend
+    dockerContext: .
+    dockerfilePath: app/backend/api/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: APUCAST_MODEL_NAME
+        value: ApuCast-3km-ONNX
+      - key: APUCAST_STATIC_PATH
+        value: data/static.npz
+      - key: APUCAST_FORECAST_HOURS
+        value: "48"
+      - key: APUCAST_REFRESH_HOURS
+        value: "6.0"
+      - key: APUCAST_CORS_ORIGINS
+        value: "*"
+      - key: KAGGLE_API_TOKEN
+        sync: false
+      - key: APUCAST_MODEL_SERVICE_URL
+        fromService:
+          type: web
+          name: apucast-model
+          property: host
+      - key: APUCAST_MODEL_TOKEN
+        fromService:
+          type: web
+          name: apucast-model
+          envVarKey: APUCAST_MODEL_TOKEN

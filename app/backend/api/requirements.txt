@@ -1,0 +1,7 @@
+# Container 1 (apucast-api): Ultra-lightweight API + Cache (~70 MB RAM on Render Free)
+# ZERO torch, ZERO onnxruntime
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.7,<3.0
+numpy>=1.26,<3.0
+requests>=2.31,<3.0
