@@ -1,0 +1,19 @@
+{
+ "name": "P9_V11_debias_windx105",
+ "file_name": "P9_windx105.csv",
+ "kaggle_submission_id": "59551046",
+ "public_score": 0.52406,
+ "csv_sha256": "101c0d7a8f038363df573db640088450e8ca8bf627f7d6f513f36d4e5d9deab9",
+ "offsets_non00": {
+  "RH": 1.784,
+  "T": -0.122,
+  "V": -0.033
+ },
+ "offsets_00utc": {
+  "RH": 1.784,
+  "T": -0.122
+ },
+ "wind_scale_non00": 1.05,
+ "base": "blend_8paradigm_v11.csv (Kaggle 59423315, public 0.51993)",
+ "base_sha256": "5de2e0f215608169269062d3bed0f6744fb37da1f87de6bed36b277f5d67573d"
+}

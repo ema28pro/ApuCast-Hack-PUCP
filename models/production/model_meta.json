@@ -1,6 +1,6 @@
 {
-  "architecture": "DailyTrajectoryUNetV11",
-  "source_checkpoint": "v11_seed0.pt",
+  "architecture": "DailyTrajectoryUNetV11+P9",
+  "source_checkpoint": "v11_seed0.pt + pesos_P9.pt",
   "base_ch": 56,
   "quantized_int8": true,
   "opset": 17,
@@ -72,5 +72,21 @@
       "cpu_1day_ms": 11290.4
     }
   },
-  "input_mode": "daily_24h"
+  "input_mode": "daily_24h",
+  "postprocess": {
+    "name": "P9_V11_debias_windx105",
+    "kaggle_submission_id": "59551046",
+    "public_score": 0.52406,
+    "weights_file": "p9_calibration/pesos_P9.pt",
+    "offsets_non00": {
+      "RH": 1.784,
+      "T": -0.122,
+      "V": -0.033
+    },
+    "offsets_00utc": {
+      "RH": 1.784,
+      "T": -0.122
+    },
+    "wind_scale_non00": 1.05
+  }
 }

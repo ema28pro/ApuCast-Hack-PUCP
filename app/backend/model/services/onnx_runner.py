@@ -79,6 +79,7 @@ class OnnxBundlePredictor:
             if "hi_clip" in meta and meta["hi_clip"] is not None
             else None
         )
+        self.postprocess: dict | None = meta.get("postprocess")
 
         # Support either per-variable snapshots (`var_to_ep` + `ep_files`) or a single ONNX file (`onnx_file`)
         if "ep_files" in meta and "var_to_ep" in meta:
@@ -104,12 +105,13 @@ class OnnxBundlePredictor:
             )
 
         logger.info(
-            "Initialized OnnxBundlePredictor from %s (arch=%s, mode=%s, groups=%s, int8=%s)",
+            "Initialized OnnxBundlePredictor from %s (arch=%s, mode=%s, groups=%s, int8=%s, postprocess=%s)",
             bundle_dir,
             self.architecture,
             self.input_mode,
             sorted(self.group_files.keys()),
             self.quantized_int8,
+            self.postprocess.get("name") if isinstance(self.postprocess, dict) else None,
         )
 
     def _make_session(self, onnx_path: Path) -> ort.InferenceSession:
@@ -127,6 +129,51 @@ class OnnxBundlePredictor:
             arr = np.clip(arr, self.lo_clip, self.hi_clip).astype(np.float32)
         arr[..., 0] = np.clip(arr[..., 0], 0.0, 100.0)
         return arr
+
+    def _apply_postprocess(
+        self, arr: np.ndarray, target_times: np.ndarray | None
+    ) -> np.ndarray:
+        """Apply calibrated post-processing (e.g., P9_V11_debias_windx105) from model_meta.json.
+
+        Matches `modelos_aprobados/dos_mejores/reproducir.py` exactly:
+          - Non-00 UTC hours: add `offsets_non00` (RH, T, U, V) and scale U, V by `wind_scale_non00`.
+          - 00 UTC hours: add `offsets_00utc` (RH, T) without scaling U, V.
+          - Clip RH to [0, 100].
+        """
+        pp = self.postprocess
+        if not isinstance(pp, dict):
+            return arr
+
+        out = arr.astype(np.float64, copy=True)
+        off_non00 = pp.get("offsets_non00", {}) or {}
+        off_00 = pp.get("offsets_00utc", {}) or {}
+        wind_scale = float(pp.get("wind_scale_non00", 1.0))
+        scale_delta = round(wind_scale - 1.0, 10)
+
+        if target_times is not None and len(target_times) == out.shape[0]:
+            hours_utc = np.array([int(str(t)[-2:]) for t in target_times], dtype=np.int32)
+            not00 = hours_utc != 0
+        else:
+            not00 = np.ones(out.shape[0], dtype=bool)
+
+        is00 = ~not00
+        if np.any(not00):
+            base_non00 = out[not00].copy()
+            for vi, v in enumerate(VARS):
+                delta = float(off_non00.get(v, 0.0))
+                if delta:
+                    out[not00, ..., vi] += delta
+                if v in ("U", "V") and scale_delta:
+                    out[not00, ..., vi] += scale_delta * base_non00[..., vi]
+
+        if np.any(is00):
+            for vi, v in enumerate(VARS):
+                delta = float(off_00.get(v, 0.0))
+                if delta:
+                    out[is00, ..., vi] += delta
+
+        out[..., 0] = np.clip(out[..., 0], 0.0, 100.0)
+        return out.astype(np.float32)
 
     def predict(
         self,
@@ -173,6 +220,7 @@ class OnnxBundlePredictor:
             d, h = lookup[str(t)]
             out[i] = P_day[d, h]
 
+        out = self._apply_postprocess(out, target_times)
         del P_day, X_day
         gc.collect()
         return out
