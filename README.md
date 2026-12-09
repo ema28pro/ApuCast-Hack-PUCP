@@ -43,7 +43,7 @@
 
 ## Modelo ganador en producción (`D01_seguro` / `final_D01_00best` — Score público Kaggle: `0.52506`)
 
-- **En Kaggle (`0.52506`):** el ensamble completo combina la base `V11` + calibración `P9` (`0.52406`) + **11 redes Residual UNet (`F01–F05`)** (`D01_seguro`, `0.52502`) + refinamiento estadístico dedicado al reinicio `00 UTC` de WRF (AMRE, `final_D01_00best`, `0.52506`). Los pesos PyTorch completos (`168.71 MB`) están en `models/submission_weights/`.
+- **En Kaggle (`0.52506`):** el ensamble completo combina la base `V11` + calibración `P9` (`0.52406`) + **11 redes Residual UNet (`F01–F05`)** (`D01_seguro`, `0.52502`) + refinamiento estadístico dedicado al reinicio `00 UTC` de WRF (AMRE, `final_D01_00best`, `0.52506`). Los pesos PyTorch completos (`156 MB` comprimidos) están publicados en el Release oficial: **[`v1.0.0-d01` (`apucast_d01_submission_weights.zip`)](https://github.com/ema28pro/ApuCast-Hack-PUCP/releases/tag/v1.0.0-d01)**.
 - **En el producto desplegado (`models/production/`, `18.67 MB`):** para correr en vivo dentro de los `512 MB` de RAM de Render Free (CPU, sin PyTorch), desplegamos una **versión ligera en ONNX Runtime INT8** del mismo núcleo:
   - **Base `V11` + calibración exacta `P9`:** `v11_ep46/52/55_int8.onnx` (`3 × 5.05 MB`, `MAE = 0.08 °C` en `T`) + offsets/escala `P9` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s`, `U, V × 1.05` fuera de `00 UTC`).
   - **Residual UNet `F01` (`seed 0`):** exportada a ONNX INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`, `MAE = 0.0076`) y mezclada con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
