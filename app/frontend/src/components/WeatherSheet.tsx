@@ -809,6 +809,9 @@ export default function WeatherSheet({
               Toca cualquier punto del mapa o presiona <strong>Mi ubicación</strong> para ver el pronóstico.
             </p>
           )}
+          <p className="mt-1.5 text-center text-[9px] text-slate-500">
+            Prototipo de apoyo · Contrastar con avisos oficiales de SENAMHI
+          </p>
         </div>
       </div>
     </section>

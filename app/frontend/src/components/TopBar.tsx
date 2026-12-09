@@ -60,21 +60,21 @@ const LAYER_INFO: Record<
   temp: {
     title: "Temperatura del aire a 2 m (°C)",
     formula:
-      "Calculada por downscaling IA sobre el relieve real (DEM): T(°C) = T(K) − 273.15, con calibración estacional P9 (−0.122 K).",
+      "Downscaling IA D01_seguro (83 % P9 + 17 % Residual UNet sobre relieve DEM): T(°C) = T(K) − 273.15 con calibración P9 (−0.122 K).",
     reference:
       "Umbrales SENAMHI: ≤ 2 °C enfriamiento agrícola · ≤ 0 °C helada meteorológica · ≤ −3 °C helada severa.",
   },
   wind: {
     title: "Rapidez del viento a 10 m (km/h)",
     formula:
-      "Magnitud del vector de viento √(U² + V²) × 3.6 km/h, con corrección de amplitud P9 (×1.05 en 03–21 UTC).",
+      "Magnitud √(U² + V²) × 3.6 km/h del ensamble D01_seguro (P9 ×1.05 mezclado con 18 % U / 16 % V de Residual UNet en 03–21 UTC).",
     reference:
       "Escala Beaufort (OMM): ≥ 29 km/h deriva al fumigar (F5) · ≥ 39 km/h fuerte (F6) · ≥ 50 km/h muy fuerte (F7).",
   },
   rh: {
     title: "Humedad relativa a 2 m (%)",
     formula:
-      "Predicción IA de humedad relativa con corrección de sesgo P9 (+1.784 %), acotada físicamente entre 0 % y 100 %.",
+      "Predicción IA D01_seguro (base P9 en RH con corrección de sesgo +1.784 %), acotada físicamente entre 0 % y 100 %.",
     reference:
       "≥ 90 % indica neblina densa; activa alerta de rancha (Criterio Hutton) si T_mín ≥ 10 °C por ≥ 6 h.",
   },
