@@ -4,30 +4,22 @@
   <p><strong>Hackathon IA PUCP 2026 · Equipo ShadowBytes</strong></p>
 
   <p>
-    <a href="https://apucast.vercel.app"><img src="https://img.shields.io/badge/Demo%20en%20vivo-apucast.vercel.app-06b6d4?style=for-the-badge&logo=vercel&logoColor=white" alt="Demo en vivo" /></a>
-    <img src="https://img.shields.io/badge/Kaggle%20Public%20Score-0.52502-20beff?style=for-the-badge&logo=kaggle&logoColor=white" alt="Kaggle Score 0.52502" />
+    <a href="https://apucast.vercel.app"><img src="https://img.shields.io/badge/Demo%20en%20vivo-apucast.vercel.app-06b6d4?style=flat&logo=vercel&logoColor=white" alt="Demo en vivo" /></a>
+    <img src="https://img.shields.io/badge/Kaggle%20Public%20Score-0.52502-20beff?style=flat&logo=kaggle&logoColor=white" alt="Kaggle Score 0.52502" />
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" />
-    <img src="https://img.shields.io/badge/PyTorch-Downscaling-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch" />
-    <img src="https://img.shields.io/badge/ONNX%20Runtime-INT8-005CED?style=flat-square&logo=onnx&logoColor=white" alt="ONNX Runtime" />
-    <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
-    <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React" />
-    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
-    <img src="https://img.shields.io/badge/MapLibre%20GL-2D%2F3D-396CB2?style=flat-square&logo=maplibre&logoColor=white" alt="MapLibre GL" />
-    <img src="https://img.shields.io/badge/Tailwind%20CSS-UI-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-    <img src="https://img.shields.io/badge/Docker-2%20Containers-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
-    <img src="https://img.shields.io/badge/Render-API%20%2B%20Model-46E3B7?style=flat-square&logo=render&logoColor=black" alt="Render" />
-  </p>
-
-  <p>
-    <strong>Participantes:</strong><br />
-    <img src="https://img.shields.io/badge/Emanuel%20L%C3%B3pez%20Franco-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Emanuel López Franco" />
-    <img src="https://img.shields.io/badge/Manuel%20Vilcazan%20Mendoza-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Manuel Vilcazan Mendoza" />
-    <img src="https://img.shields.io/badge/Arthur-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Arthur" />
-    <img src="https://img.shields.io/badge/Daniel-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Daniel" />
+    <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat&logo=python&logoColor=white" alt="Python" />
+    <img src="https://img.shields.io/badge/PyTorch-Downscaling-EE4C2C?style=flat&logo=pytorch&logoColor=white" alt="PyTorch" />
+    <img src="https://img.shields.io/badge/ONNX%20Runtime-INT8-005CED?style=flat&logo=onnx&logoColor=white" alt="ONNX Runtime" />
+    <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat&logo=fastapi&logoColor=white" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=black" alt="React" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Vite-7-646CFF?style=flat&logo=vite&logoColor=white" alt="Vite" />
+    <img src="https://img.shields.io/badge/MapLibre%20GL-2D%2F3D-396CB2?style=flat&logo=maplibre&logoColor=white" alt="MapLibre GL" />
+    <img src="https://img.shields.io/badge/Tailwind%20CSS-UI-06B6D4?style=flat&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/Docker-2%20Containers-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker" />
+    <img src="https://img.shields.io/badge/Render-API%20%2B%20Model-46E3B7?style=flat&logo=render&logoColor=black" alt="Render" />
   </p>
 </div>
 
@@ -37,7 +29,6 @@
 - **Video pitch:** `[pegar link al video pitch]`
 - **Reporte para el jurado:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
 
----
 
 ## URLs en producción
 
@@ -49,7 +40,6 @@
 
 > El frontend consume el backend mediante proxy same-origin (`/api/*` → `https://apucast-api.onrender.com/*` en `app/frontend/vercel.json`), sin requerir variables de entorno adicionales en Vercel.
 
----
 
 ## Modelo ganador en producción (`D01_seguro` — Score público Kaggle: `0.52502`)
 
@@ -59,7 +49,6 @@ El producto corre en vivo el mismo modelo de nuestra submission final (**`D01_se
 - **Ensamble Residual UNet (`F01–F05`):** exportado a ONNX INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`) y mezclado con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
 - **Peso total en producción:** `18.67 MB` en `models/production/` (cero PyTorch en producción, `< 220 MB` RAM en Render Free).
 
----
 
 ## Estructura del repositorio
 
@@ -84,7 +73,6 @@ El producto corre en vivo el mismo modelo de nuestra submission final (**`D01_se
         └── METODOLOGIA_ALERTAS.md         ← fórmulas y fuentes científicas de alertas
 ```
 
----
 
 ## Guía completa para correr todo en local
 
@@ -168,8 +156,15 @@ npx vitest run
 npm run build
 ```
 
----
-
 ## Referencia científica
 
 Carhuancho, C., Villanueva, E., Yarlequé, C., Principe, R. E., & Castromonte, M. (2025). *Generating high-resolution climate data in the Andes using artificial intelligence: A lightweight alternative to the WRF model.* Artificial Intelligence in Geosciences, 6, 100143. https://doi.org/10.1016/j.aiig.2025.100143
+
+---
+
+## Equipo · ShadowBytes
+
+- **Emanuel López Franco**
+- **Manuel Vilcazan Mendoza**
+- **Arthur**
+- **Daniel**
