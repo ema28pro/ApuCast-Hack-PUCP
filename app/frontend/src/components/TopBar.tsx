@@ -3,16 +3,25 @@ import {
   Box,
   Building2,
   ChevronDown,
+  Droplets,
+  Layers,
   Loader2,
   LocateFixed,
   MapPin,
   Mountain,
+  ShieldAlert,
+  Thermometer,
   Trees,
   Waves,
+  Wind,
 } from "lucide-react";
-import type { LandmarkDTO } from "../types/api";
+import type { LandmarkDTO, LayerKey } from "../types/api";
+
+export type MapLayerOption = "temp_wind" | LayerKey;
 
 export interface TopBarProps {
+  mapLayer: MapLayerOption;
+  onMapLayerChange: (layer: MapLayerOption) => void;
   viewMode: "2d" | "3d";
   onViewModeChange: (mode: "2d" | "3d") => void;
   landmarks: LandmarkDTO[];
@@ -20,6 +29,27 @@ export interface TopBarProps {
   onSelectLandmark: (lm: LandmarkDTO) => void;
   locating: boolean;
   onLocateMe: () => void;
+}
+
+const LAYER_OPTIONS: Array<{
+  id: MapLayerOption;
+  label: string;
+  shortLabel: string;
+  hint: string;
+}> = [
+  { id: "temp_wind", label: "Temp. + Viento", shortLabel: "Temp. + Viento", hint: "°C · km/h" },
+  { id: "temp", label: "Temperatura", shortLabel: "Temperatura", hint: "°C" },
+  { id: "wind", label: "Viento", shortLabel: "Viento", hint: "km/h" },
+  { id: "rh", label: "Humedad", shortLabel: "Humedad", hint: "%" },
+  { id: "risk", label: "Riesgo agrícola", shortLabel: "Riesgo", hint: "0–100" },
+];
+
+function layerIcon(layer: MapLayerOption) {
+  if (layer === "temp_wind") return <Layers className="h-3.5 w-3.5 text-cyan-300" aria-hidden="true" />;
+  if (layer === "temp") return <Thermometer className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />;
+  if (layer === "wind") return <Wind className="h-3.5 w-3.5 text-indigo-300" aria-hidden="true" />;
+  if (layer === "rh") return <Droplets className="h-3.5 w-3.5 text-sky-300" aria-hidden="true" />;
+  return <ShieldAlert className="h-3.5 w-3.5 text-rose-300" aria-hidden="true" />;
 }
 
 function categoryIcon(category: LandmarkDTO["category"]) {
@@ -30,6 +60,8 @@ function categoryIcon(category: LandmarkDTO["category"]) {
 }
 
 export default function TopBar({
+  mapLayer,
+  onMapLayerChange,
   viewMode,
   onViewModeChange,
   landmarks,
@@ -39,20 +71,27 @@ export default function TopBar({
   onLocateMe,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [layerOpen, setLayerOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
 
   const activeLm = landmarks.find((l) => l.id === activeLandmarkId) ?? null;
+  const activeLayerMeta = LAYER_OPTIONS.find((l) => l.id === mapLayer) ?? LAYER_OPTIONS[0];
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !layerOpen) return;
     const onOutsideClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (menuRef.current && !menuRef.current.contains(target)) {
         setMenuOpen(false);
+      }
+      if (layerRef.current && !layerRef.current.contains(target)) {
+        setLayerOpen(false);
       }
     };
     window.addEventListener("mousedown", onOutsideClick);
     return () => window.removeEventListener("mousedown", onOutsideClick);
-  }, [menuOpen]);
+  }, [menuOpen, layerOpen]);
 
   return (
     <header className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-center justify-between gap-2">
@@ -67,13 +106,77 @@ export default function TopBar({
         </div>
       </div>
 
-      {/* Controles simples con dropdown estilizado */}
+      {/* Controles simples con dropdowns estilizados */}
       <div className="pointer-events-auto flex items-center gap-2">
+        {/* Dropdown de capa del mapa */}
+        <div ref={layerRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setLayerOpen((v) => !v);
+              setMenuOpen(false);
+            }}
+            aria-expanded={layerOpen}
+            aria-label="Cambiar capa del mapa"
+            className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-md transition hover:border-cyan-500/40 hover:bg-slate-800/90"
+          >
+            {layerIcon(mapLayer)}
+            <span className="hidden max-w-[115px] truncate sm:inline">
+              {activeLayerMeta.shortLabel}
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                layerOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+            />
+          </button>
+
+          {layerOpen && (
+            <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/95 p-1.5 shadow-2xl backdrop-blur-xl">
+              <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                Capa del mapa
+              </p>
+              <div className="space-y-0.5">
+                {LAYER_OPTIONS.map((opt) => {
+                  const isActive = opt.id === mapLayer;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        onMapLayerChange(opt.id);
+                        setLayerOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs transition ${
+                        isActive
+                          ? "bg-cyan-500/20 text-white"
+                          : "text-slate-200 hover:bg-slate-800/80"
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {layerIcon(opt.id)}
+                        <span className="truncate font-medium">{opt.label}</span>
+                      </span>
+                      <span className="shrink-0 text-[10px] tabular-nums text-slate-400">
+                        {opt.hint}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
         {landmarks.length > 0 && (
           <div ref={menuRef} className="relative">
             <button
               type="button"
-              onClick={() => setMenuOpen((v) => !v)}
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setLayerOpen(false);
+              }}
               aria-expanded={menuOpen}
               className="inline-flex items-center gap-2 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-md transition hover:border-cyan-500/40 hover:bg-slate-800/90"
             >

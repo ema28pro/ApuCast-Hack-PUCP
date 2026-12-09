@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, LocateFixed, RefreshCw, X } from "lucide-react";
 import MapView, { type MapPin } from "./components/MapView";
-import TopBar from "./components/TopBar";
+import TopBar, { type MapLayerOption } from "./components/TopBar";
 import WeatherSheet from "./components/WeatherSheet";
 import { fetchGrid, fetchHealth, fetchMeta, fetchPoint } from "./services/apiClient";
 import {
@@ -24,6 +24,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
 
   const [hourIndex, setHourIndex] = useState(0);
+  const [mapLayer, setMapLayer] = useState<MapLayerOption>("temp_wind");
   const [viewMode, setViewMode] = useState<"2d" | "3d">("3d");
 
   const [selected, setSelected] = useState<CellRef | null>(null);
@@ -172,23 +173,35 @@ export default function App() {
     };
   }, [reloadKey, selectCordilleraDefault]);
 
-  // Carga en paralelo Temperatura + Viento para la capa mezclada del mapa
+  // Carga la capa activa del mapa (mezcla Temp.+Viento o capa individual)
   useEffect(() => {
     if (!meta) return;
     let alive = true;
-    void Promise.all([fetchGrid(hourIndex, "temp"), fetchGrid(hourIndex, "wind")])
-      .then(([tSnap, wSnap]) => {
-        if (!alive) return;
-        setTempSnapshot(tSnap);
-        setWindSnapshot(wSnap);
-      })
-      .catch((err) => {
-        if (alive) console.error("[ApuCast] Error al cargar /grid:", err);
-      });
+    if (mapLayer === "temp_wind") {
+      void Promise.all([fetchGrid(hourIndex, "temp"), fetchGrid(hourIndex, "wind")])
+        .then(([tSnap, wSnap]) => {
+          if (!alive) return;
+          setTempSnapshot(tSnap);
+          setWindSnapshot(wSnap);
+        })
+        .catch((err) => {
+          if (alive) console.error("[ApuCast] Error al cargar /grid:", err);
+        });
+    } else {
+      void fetchGrid(hourIndex, mapLayer)
+        .then((snap) => {
+          if (!alive) return;
+          setTempSnapshot(snap);
+          setWindSnapshot(null);
+        })
+        .catch((err) => {
+          if (alive) console.error("[ApuCast] Error al cargar /grid:", err);
+        });
+    }
     return () => {
       alive = false;
     };
-  }, [meta, hourIndex]);
+  }, [meta, hourIndex, mapLayer]);
 
   // Pronóstico del punto seleccionado (dentro de la Cordillera Blanca 3 km)
   useEffect(() => {
@@ -235,6 +248,7 @@ export default function App() {
     <div className="relative h-screen w-screen overflow-hidden bg-slate-950">
       <MapView
         meta={meta}
+        mapLayer={mapLayer}
         tempSnapshot={tempSnapshot}
         windSnapshot={windSnapshot}
         viewMode={viewMode}
@@ -247,6 +261,8 @@ export default function App() {
       />
 
       <TopBar
+        mapLayer={mapLayer}
+        onMapLayerChange={setMapLayer}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         landmarks={meta?.landmarks ?? []}
@@ -313,6 +329,7 @@ export default function App() {
         pointLoading={pointLoading}
         hourIndex={hourIndex}
         onHourChange={setHourIndex}
+        mapLayer={mapLayer}
         tempMin={tempSnapshot?.min_val ?? -4}
         tempMax={tempSnapshot?.max_val ?? 26}
         onGoToCordillera={() => meta && selectCordilleraDefault(meta)}

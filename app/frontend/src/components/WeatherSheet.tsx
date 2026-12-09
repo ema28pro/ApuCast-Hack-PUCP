@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { OpenMeteoPointForecast } from "../services/openMeteoClient";
 import type { AlertItemDTO, PointForecastDTO, RiskLevel } from "../types/api";
+import type { MapLayerOption } from "./TopBar";
 import {
   buildSpanishSpokenText,
   shareBulletinToWhatsApp,
@@ -40,6 +41,7 @@ export interface WeatherSheetProps {
   pointLoading: boolean;
   hourIndex: number;
   onHourChange: (hour: number) => void;
+  mapLayer: MapLayerOption;
   tempMin: number;
   tempMax: number;
   onGoToCordillera: () => void;
@@ -87,6 +89,7 @@ export default function WeatherSheet({
   pointLoading,
   hourIndex,
   onHourChange,
+  mapLayer,
   tempMin,
   tempMax,
   onGoToCordillera,
@@ -111,7 +114,23 @@ export default function WeatherSheet({
     null;
 
   const mainAlert = point?.alerts[0] ?? null;
-  const gradientCss = legendGradient(LAYER_SCALES.temp, [tempMin, tempMax]);
+  const legendScaleKey = mapLayer === "temp_wind" ? "temp" : mapLayer;
+  const legendScale = LAYER_SCALES[legendScaleKey];
+  const gradientCss = legendGradient(legendScale, [tempMin, tempMax]);
+  const legendTitle =
+    mapLayer === "temp_wind"
+      ? "Temp. + Viento"
+      : mapLayer === "risk"
+        ? "Riesgo agrícola"
+        : legendScale.label;
+  const legendUnitSuffix =
+    mapLayer === "temp_wind" || mapLayer === "temp"
+      ? "°"
+      : mapLayer === "rh"
+        ? "%"
+        : mapLayer === "wind"
+          ? " km/h"
+          : "";
 
   if (minimized) {
     const miniTitle = isOutside
@@ -158,16 +177,22 @@ export default function WeatherSheet({
       <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/90 shadow-2xl backdrop-blur-xl md:w-[340px] md:rounded-3xl">
         {/* Mini barra superior explicando qué muestran los colores del mapa + minimizar */}
         <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/70 px-3 py-1 text-[10px] text-slate-300 md:px-3.5 md:py-1.5">
-          <span className="font-medium text-slate-200">Temp. + Viento</span>
+          <span className="font-medium text-slate-200">{legendTitle}</span>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="tabular-nums text-sky-300">{Math.round(tempMin)}°</span>
+              <span className="tabular-nums text-sky-300">
+                {Math.round(tempMin)}
+                {legendUnitSuffix === "°" || legendUnitSuffix === "%" ? legendUnitSuffix : ""}
+              </span>
               <span
                 className="h-1.5 w-14 rounded-full md:w-16"
                 style={{ background: gradientCss }}
                 aria-hidden="true"
               />
-              <span className="tabular-nums text-amber-300">{Math.round(tempMax)}°</span>
+              <span className="tabular-nums text-amber-300">
+                {Math.round(tempMax)}
+                {legendUnitSuffix}
+              </span>
             </div>
             <button
               type="button"

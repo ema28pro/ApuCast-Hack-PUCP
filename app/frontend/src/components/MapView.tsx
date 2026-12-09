@@ -10,6 +10,7 @@ import {
 } from "maplibre-gl";
 import type { FeatureCollection } from "geojson";
 import type { GridBoundsDTO, GridMetaDTO, GridSnapshotDTO } from "../types/api";
+import type { MapLayerOption } from "./TopBar";
 import { LAYER_SCALES } from "../utils/colorScales";
 import {
   COLS,
@@ -34,6 +35,7 @@ export interface MapPin {
 
 export interface MapViewProps {
   meta: GridMetaDTO | null;
+  mapLayer: MapLayerOption;
   tempSnapshot: GridSnapshotDTO | null;
   windSnapshot: GridSnapshotDTO | null;
   viewMode: "2d" | "3d";
@@ -223,6 +225,7 @@ function addOverlays(map: MapLibreMap, heatUrl: string, gfsUrl: string): void {
 
 export default function MapView({
   meta,
+  mapLayer,
   tempSnapshot,
   windSnapshot,
   viewMode,
@@ -412,20 +415,25 @@ export default function MapView({
     };
   }, [loaded, tempSnapshot]);
 
-  // Snapshot combinado Temperatura + Viento → canvas de calor (3 km) y bloques GFS (27 km)
+  // Snapshot activo → canvas de calor (mezcla Temp.+Viento o capa individual)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loaded || !tempSnapshot) return;
-    const scale = LAYER_SCALES.temp;
+    const scaleKey = mapLayer === "temp_wind" ? "temp" : mapLayer;
+    const scale = LAYER_SCALES[scaleKey];
     const range: [number, number] = [tempSnapshot.min_val, tempSnapshot.max_val];
 
     const heat = heatCanvasRef.current;
     if (heat && tempSnapshot.values.length > 0 && tempSnapshot.values[0].length > 0) {
-      const windVals =
-        windSnapshot && windSnapshot.values.length === tempSnapshot.values.length
-          ? windSnapshot.values
-          : null;
-      renderTempWindToCanvas(heat, tempSnapshot.values, windVals, range, scale, { smooth: true });
+      if (mapLayer === "temp_wind") {
+        const windVals =
+          windSnapshot && windSnapshot.values.length === tempSnapshot.values.length
+            ? windSnapshot.values
+            : null;
+        renderTempWindToCanvas(heat, tempSnapshot.values, windVals, range, scale, { smooth: true });
+      } else {
+        renderMatrixToCanvas(heat, tempSnapshot.values, range, scale, { smooth: true });
+      }
       drawToImage(map, "apuc-heat", heat);
     }
 
@@ -438,7 +446,7 @@ export default function MapView({
         ?.setCoordinates(imageSourceCoordinates(tempSnapshot.gfs_coarse_bounds));
       drawToImage(map, "apuc-gfs", gfs);
     }
-  }, [loaded, tempSnapshot, windSnapshot]);
+  }, [loaded, mapLayer, tempSnapshot, windSnapshot]);
 
   // Capa activa: la opacidad de la leyenda se mantiene en el canvas (0.58)
   useEffect(() => {
