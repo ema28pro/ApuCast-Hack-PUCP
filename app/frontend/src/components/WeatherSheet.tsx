@@ -631,14 +631,24 @@ export default function WeatherSheet({
 
                 return (
                   <div
-                    className={`mt-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] md:mt-2.5 md:rounded-2xl md:px-2.5 md:py-2 md:text-[12.5px] ${alertBannerStyle(
+                    className={`mt-1.5 rounded-xl border px-2.5 text-[11px] md:mt-2.5 md:rounded-2xl md:px-2.5 md:py-2 md:text-[12.5px] ${
+                      expanded ? "py-1.5" : "py-1"
+                    } ${alertBannerStyle(
                       mainAlert.level,
                     )}`}
                   >
-                    <div className="flex items-start justify-between gap-2 md:items-center">
-                      <div className="flex min-w-0 items-start gap-1.5 md:gap-2">
-                        <span className="mt-0.5">{alertIcon(mainAlert)}</span>
-                        <div className={`min-w-0 leading-snug md:leading-[1.35] ${expanded ? "" : "line-clamp-1 md:line-clamp-none"}`}>
+                    <div
+                      className={`flex justify-between gap-2 md:items-center ${
+                        expanded ? "items-start" : "items-center"
+                      }`}
+                    >
+                      <div
+                        className={`flex min-w-0 gap-1.5 md:items-start md:gap-2 ${
+                          expanded ? "items-start" : "items-center"
+                        }`}
+                      >
+                        <span className={expanded ? "mt-0.5" : "md:mt-0.5"}>{alertIcon(mainAlert)}</span>
+                        <div className={`min-w-0 leading-snug md:leading-[1.35] ${expanded ? "" : "truncate md:whitespace-normal"}`}>
                           <span className="font-semibold">{displayTitle}: </span>
                           <span className="opacity-90">{displayAction}</span>
                         </div>
@@ -680,7 +690,7 @@ export default function WeatherSheet({
                           onClick={handleSpeak}
                           aria-label={speaking ? "Detener audio" : "Escuchar alerta"}
                           title={speaking ? "Detener audio" : `Escuchar en ${bulletinLang === "qu" ? "Quechua" : "Español"}`}
-                          className={`flex h-6 w-6 items-center justify-center rounded-md border transition md:h-5 md:w-6 ${
+                          className={`flex h-5 w-5 items-center justify-center rounded-md border transition md:h-5 md:w-6 ${
                             speaking
                               ? "border-cyan-400/60 bg-cyan-500/25 text-cyan-100"
                               : "border-white/15 bg-slate-950/50 text-slate-200 hover:bg-slate-950/80"
@@ -699,7 +709,7 @@ export default function WeatherSheet({
                           disabled={sharing}
                           aria-label="Compartir boletín por WhatsApp"
                           title="Compartir boletín (imagen + texto ES/QU) por WhatsApp"
-                          className="flex h-6 w-6 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/20 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60 md:h-5 md:w-6"
+                          className="flex h-5 w-5 items-center justify-center rounded-md border border-emerald-400/35 bg-emerald-500/20 text-emerald-200 transition hover:bg-emerald-500/35 disabled:opacity-60 md:h-5 md:w-6"
                         >
                           {sharing ? (
                             <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
