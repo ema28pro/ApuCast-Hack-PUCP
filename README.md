@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://apucast.vercel.app"><img src="https://img.shields.io/badge/Demo%20en%20vivo-apucast.vercel.app-06b6d4?style=flat&logo=vercel&logoColor=white" alt="Demo en vivo" /></a>
-    <img src="https://img.shields.io/badge/Kaggle%20Public%20Score-0.52502-20beff?style=flat&logo=kaggle&logoColor=white" alt="Kaggle Score 0.52502" />
+    <img src="https://img.shields.io/badge/Kaggle%20Public%20Score-0.52506-20beff?style=flat&logo=kaggle&logoColor=white" alt="Kaggle Score 0.52506" />
   </p>
 
   <p>
@@ -41,9 +41,9 @@
 > El frontend consume el backend mediante proxy same-origin (`/api/*` → `https://apucast-api.onrender.com/*` en `app/frontend/vercel.json`), sin requerir variables de entorno adicionales en Vercel.
 
 
-## Modelo ganador en producción (`D01_seguro` — Score público Kaggle: `0.52502`)
+## Modelo ganador en producción (`D01_seguro` / `final_D01_00best` — Score público Kaggle: `0.52506`)
 
-El producto corre en vivo el mismo modelo de nuestra submission final (**`D01_seguro`**, empatado en **`0.52502`** junto con **`D02`**):
+El producto corre en vivo el motor neuronal **`D01_seguro` (`0.52502`)**, base directa de nuestra mejor submission final **`final_D01_00best` (`0.52506`)**, que suma un refinamiento estadístico dedicado al reinicio diario de WRF a las `00 UTC` (línea AMRE, rama `dnl_dev`):
 
 - **Base `V11` + calibración `P9` (`0.52406`):** `DailyTrajectoryUNetV11` (`v11_ep46/52/55_int8.onnx`) + calibración estacional `P9_V11_debias_windx105` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s`, `U, V × 1.05` fuera de `00 UTC`).
 - **Ensamble Residual UNet (`F01–F05`):** exportado a ONNX INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`) y mezclado con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
@@ -59,7 +59,7 @@ El producto corre en vivo el mismo modelo de nuestra submission final (**`D01_se
 ├── render.yaml                            ← blueprint de despliegue (2 contenedores Render)
 ├── data/                                  ← data oficial de Kaggle (no se sube a GitHub)
 ├── train/                                 ← notebooks reproducibles de los ganadores
-│   ├── submission_notebook.ipynb          ← entrenamiento/reproducción oficial D01_seguro y D02 (0.52502)
+│   ├── submission_notebook.ipynb          ← entrenamiento/reproducción oficial final_D01_00best (0.52506), D01 y D02
 │   ├── p9_calibracion.ipynb               ← calibración P9 sobre V11 (0.52406)
 │   └── v11_base_notebook.ipynb            ← arquitectura base V11 (trayectoria 24 h)
 ├── models/

@@ -11,13 +11,13 @@
 Construimos un sistema de downscaling climático de dos etapas (`D01_seguro`), entrenado exclusivamente con la data oficial de la competencia (`train.npz`, `static.npz`) y validado con cortes cronológicos estrictos (`O1`, `O2`, `O3`, nunca splits aleatorios):
 
 1. **Base calibrada `P9` (`0.52406`):** sobre el ensamble multi-familia **`V11`** (`DailyTrajectoryUNetV11` de trayectoria diaria 24 h UTC + relieve DEM y gradientes topográficos, `0.51993`), aplicamos la capa de calibración estacional `P9_V11_debias_windx105` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s` y amplitud de viento `U, V × 1.05` fuera de `00 UTC`).
-2. **Mezcla ganadora `D01_seguro` (`0.52502`):** combinamos `P9` con un ensamble propio de **11 redes Residual UNet** (`F01–F05`, ventanas temporales `±6 h` / `±12 h`, 8 canales topográficos derivados del DEM y pesos EMA) desplazado a la media calibrada de `P9` en horas no-`00 UTC` (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`). Para despliegue en CPU de 512 MB RAM (Render Free), fusionamos las capas LayerScale y cuantizamos el motor neuronal a **ONNX INT8** (`18.67 MB` en total, `MAE = 0.08 °C` en `T` y `0.0076` en la UNet).
+2. **Mezcla ganadora `D01_seguro` (`0.52502`) + reinicio `00 UTC` (`final_D01_00best`, `0.52506`):** combinamos `P9` con un ensamble propio de **11 redes Residual UNet** (`F01–F05`, ventanas temporales `±6 h` / `±12 h`, 8 canales topográficos derivados del DEM y pesos EMA) desplazado a la media calibrada de `P9` en horas no-`00 UTC` (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH: 100% P9`), más un modelo dedicado AMRE para el reinicio diario de WRF a las `00 UTC` (`init_final.py`, que eleva el score a **`0.52506`**). Para despliegue en CPU de 512 MB RAM (Render Free), fusionamos las capas LayerScale y cuantizamos el motor neuronal `D01_seguro` a **ONNX INT8** (`18.67 MB` en total, `MAE = 0.08 °C` en `T` y `0.0076` en la UNet).
 
 | | |
 |---|---|
-| Arquitectura | **`D01_seguro`**: `DailyTrajectoryUNetV11` + calibración `P9` + Residual UNet (`F01–F05`) en ONNX Runtime INT8 |
+| Arquitectura | **`D01_seguro` / `final_D01_00best`**: `DailyTrajectoryUNetV11` + calibración `P9` + Residual UNet (`F01–F05`) en ONNX Runtime INT8 + modelo dedicado `00 UTC` (AMRE) |
 | Parámetros / tamaño de los pesos | `18.67 MB` totales en `models/production/` (`3 × 5.05 MB` V11 INT8 + `3.52 MB` UNet F01 INT8 + calibraciones P9/D01) |
-| Score en el leaderboard público | **`0.52502`** (`D01_seguro` y `D02`; `0.52406` en `P9`; `0.51993` en `V11`) |
+| Score en el leaderboard público | **`0.52506`** (`final_D01_00best`; `0.52502` en `D01_seguro` y `D02`; `0.52406` en `P9`; `0.51993` en `V11`) |
 | Score en validación local | `0.4811` backtest cronológico `O3` (ensamble UNet); ganancia validada en 300 particiones temporales (+0.0021 a +0.0028) |
 | Tiempo de inferencia (48 h de pronóstico) y hardware | `~40 s` en CPU local (`~110 s` en 0.1 vCPU de Render Free) para las 48 h completas; servido al usuario en **`< 30 ms`** desde caché RAM refrescado cada 6 h |
 

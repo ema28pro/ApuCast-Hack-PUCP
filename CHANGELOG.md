@@ -2,10 +2,10 @@
 
 Todos los cambios relevantes del producto, modelo, backend, frontend y despliegue se documentan en este archivo.
 
-## [1.0.0] - 2026-12-08 — Entrega Final (`D01_seguro` `0.52502` + UX Campo + Boletín Quechua)
+## [1.0.0] - 2026-12-08 — Entrega Final (`final_D01_00best` `0.52506` + UX Campo + Boletín Quechua)
 
 ### Modelo y reproducibilidad
-- Actualizado el motor de producción a **`D01_seguro` (`0.52502` en Kaggle)**: `V11` ONNX INT8 + calibración `P9_V11_debias_windx105` + Residual UNet `F01` cuantizado INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`), total `18.67 MB` en `models/production/`.
+- Actualizado el motor de producción a **`D01_seguro` (`0.52502`)** (`V11` ONNX INT8 + calibración `P9_V11_debias_windx105` + Residual UNet `F01` cuantizado INT8 `3.52 MB`, total `18.67 MB` en `models/production/`) e integrado el módulo dedicado de reinicio `00 UTC` AMRE (`final_D01_00best` = **`0.52506`** en Kaggle) en `train/submission_notebook.ipynb`.
 - Agregados los 3 notebooks reproducibles en `train/`: `submission_notebook.ipynb` (`D01_seguro` y `D02`), `p9_calibracion.ipynb` (`P9`) y `v11_base_notebook.ipynb` (`V11`).
 - Completados `REPORTE_PRODUCTO.md`, `README.md`, `models/README.md`, `app/backend/README.md` y `app/frontend/README.md` con URLs en producción y guía local (Python + Docker).
 
