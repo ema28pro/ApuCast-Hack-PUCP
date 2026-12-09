@@ -1,12 +1,40 @@
-# ApuCast · Clima exacto para el campo (3 km)
+<div align="center">
+  <img src="app/frontend/public/favicon.png" alt="ApuCast Logo" width="96" />
+  <h1>ApuCast · Clima exacto para el campo</h1>
+  <p><strong>Hackathon IA PUCP 2026 · Equipo ShadowBytes</strong></p>
 
-**Hackathon IA PUCP 2026 · Equipo ShadowBytes**
+  <p>
+    <a href="https://apucast.vercel.app"><img src="https://img.shields.io/badge/Demo%20en%20vivo-apucast.vercel.app-06b6d4?style=for-the-badge&logo=vercel&logoColor=white" alt="Demo en vivo" /></a>
+    <img src="https://img.shields.io/badge/Kaggle%20Public%20Score-0.52502-20beff?style=for-the-badge&logo=kaggle&logoColor=white" alt="Kaggle Score 0.52502" />
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python" />
+    <img src="https://img.shields.io/badge/PyTorch-Downscaling-EE4C2C?style=flat-square&logo=pytorch&logoColor=white" alt="PyTorch" />
+    <img src="https://img.shields.io/badge/ONNX%20Runtime-INT8-005CED?style=flat-square&logo=onnx&logoColor=white" alt="ONNX Runtime" />
+    <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+    <img src="https://img.shields.io/badge/React-18-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React" />
+    <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Vite-7-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+    <img src="https://img.shields.io/badge/MapLibre%20GL-2D%2F3D-396CB2?style=flat-square&logo=maplibre&logoColor=white" alt="MapLibre GL" />
+    <img src="https://img.shields.io/badge/Tailwind%20CSS-UI-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+    <img src="https://img.shields.io/badge/Docker-2%20Containers-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+    <img src="https://img.shields.io/badge/Render-API%20%2B%20Model-46E3B7?style=flat-square&logo=render&logoColor=black" alt="Render" />
+  </p>
+
+  <p>
+    <strong>Participantes:</strong><br />
+    <img src="https://img.shields.io/badge/Emanuel%20L%C3%B3pez%20Franco-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Emanuel López Franco" />
+    <img src="https://img.shields.io/badge/Manuel%20Vilcazan%20Mendoza-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Manuel Vilcazan Mendoza" />
+    <img src="https://img.shields.io/badge/Arthur-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Arthur" />
+    <img src="https://img.shields.io/badge/Daniel-ShadowBytes-0f172a?style=flat-square&logo=github&logoColor=22d3ee" alt="Daniel" />
+  </p>
+</div>
 
 **ApuCast** convierte el pronóstico meteorológico global (**GFS, ~27 km**) en pronósticos de alta resolución (**3 km**) de temperatura, humedad relativa y viento para la **Cordillera Blanca y el Callejón de Huaylas (Áncash, Perú)**, traducidos a alertas claras y accionables para agricultores y comunidades rurales en **Español y Quechua Ancashino**.
 
 - **Aplicación web en vivo:** https://apucast.vercel.app
 - **Video pitch:** `[pegar link al video pitch]`
-- **Integrantes (Equipo ShadowBytes):** `[Completar nombres de los integrantes]`
 - **Reporte para el jurado:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
 
 ---
