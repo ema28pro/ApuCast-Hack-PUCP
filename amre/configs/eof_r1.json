@@ -1,0 +1,183 @@
+{
+ "kernels": {},
+ "extra_kernels": {
+  "e_base": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21
+  },
+  "e_extra": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21,
+   "extra": true
+  },
+  "e_beta1": {
+   "eofmlp": true,
+   "beta": 1.0,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 0
+  },
+  "e_rank60": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 60,
+   "pcs": 120,
+   "recent": 21
+  },
+  "e_rank400": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 400,
+   "pcs": 120,
+   "recent": 21,
+   "width": 512
+  },
+  "e_pcs300": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 300,
+   "recent": 21,
+   "drop": 0.4
+  },
+  "e_deep": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21,
+   "depth": 3,
+   "width": 256
+  },
+  "e_long": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21,
+   "epochs": 150,
+   "wd": 0.2
+  },
+  "e_noinit": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21,
+   "init": false,
+   "lags": [
+    -12,
+    -6,
+    -3,
+    -1,
+    0,
+    1,
+    3,
+    6
+   ]
+  },
+  "e_wd": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 150,
+   "pcs": 120,
+   "recent": 21,
+   "wd": 0.4,
+   "drop": 0.45
+  },
+  "e_reg": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 21,
+   "sectors": [
+    3,
+    2
+   ],
+   "sigma": 0.5,
+   "members": 5
+  },
+  "e_reg_extra": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 21,
+   "sectors": [
+    3,
+    2
+   ],
+   "sigma": 0.5,
+   "members": 5,
+   "extra": true
+  },
+  "e_reg_narrow": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 21,
+   "sectors": [
+    3,
+    2
+   ],
+   "sigma": 0.3,
+   "members": 5
+  },
+  "e_reg_43": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 21,
+   "sectors": [
+    4,
+    3
+   ],
+   "sigma": 0.35,
+   "members": 4
+  },
+  "e_reg_beta1": {
+   "eofmlp": true,
+   "beta": 1.0,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 0,
+   "sectors": [
+    3,
+    2
+   ],
+   "sigma": 0.5,
+   "members": 5
+  },
+  "e_reg_long": {
+   "eofmlp": true,
+   "beta": 0.6,
+   "rank": 100,
+   "pcs": 80,
+   "recent": 21,
+   "sectors": [
+    3,
+    2
+   ],
+   "sigma": 0.5,
+   "members": 5,
+   "epochs": 150,
+   "wd": 0.2
+  }
+ },
+ "candidates": {},
+ "search_trials": 0,
+ "check_folds": [
+  "apr"
+ ],
+ "final_all_kernels": true,
+ "skip_holdout": true
+}

@@ -1,0 +1,10 @@
+{
+ "search_prefix": "r2", "search_trials": 16, "patience": 2, "top_k": 5,
+ "search_override": {"base": "regional"},
+ "candidates": {
+  "reg_unet48": {"kind": "unet", "width": 48, "base": "regional", "loss": "charb", "lr": 0.0015, "wd": 0.05, "epochs": 28, "drop": 0.25, "noise": 0.02, "mixup": 1.0, "clim_days": 45, "emb": 0},
+  "reg_unet64": {"kind": "unet", "width": 64, "base": "regional", "loss": "charb", "lr": 0.001, "wd": 0.05, "epochs": 28, "drop": 0.25, "noise": 0.02, "mixup": 1.0, "clim_days": 45, "emb": 0},
+  "reg_coarse24": {"kind": "coarse", "width": 24, "film": false, "base": "regional", "loss": "metric", "lr": 0.0004, "wd": 0.05, "epochs": 28, "drop": 0.25, "noise": 0.02, "mixup": 0.4, "emb": 4},
+  "reg_lowrank": {"kind": "unet", "width": 32, "film": false, "rank": 48, "base": "regional", "loss": "charb", "lr": 0.0015, "wd": 0.05, "epochs": 24, "drop": 0.1, "noise": 0.02, "mixup": 0.4, "emb": 0}
+ }
+}

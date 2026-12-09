@@ -1,0 +1,470 @@
+{
+ "kernels": {},
+ "extra_kernels": {
+  "p_ref": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "p_iw05": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "iw": 0.5
+  },
+  "p_iw1": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "iw": 1.0
+  },
+  "p_iw1_rob": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 2.4,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 1.0,
+   "extra": true,
+   "iw": 1.0
+  },
+  "p_iw_arc": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "iw": 0.7
+  },
+  "p_humid": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "humid": true
+  },
+  "p_humid_arc": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "humid": true
+  },
+  "p_humid_rob": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 2.4,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 1.0,
+   "extra": true,
+   "humid": true
+  },
+  "p_day": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "slow": [
+    -12,
+    -9,
+    -6,
+    -3,
+    3,
+    6,
+    9,
+    12
+   ]
+  },
+  "p_mem3d": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "slow": [
+    -72,
+    -66,
+    -60,
+    -54,
+    -48,
+    -42,
+    -36,
+    -30,
+    -24,
+    -18,
+    -12,
+    -6
+   ]
+  },
+  "p_mem10d": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "slow": [
+    -240,
+    -228,
+    -216,
+    -204,
+    -192,
+    -180,
+    -168,
+    -156,
+    -144,
+    -132,
+    -120,
+    -108,
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12
+   ]
+  },
+  "p_mem10d_arc": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "slow": [
+    -240,
+    -228,
+    -216,
+    -204,
+    -192,
+    -180,
+    -168,
+    -156,
+    -144,
+    -132,
+    -120,
+    -108,
+    -96,
+    -84,
+    -72,
+    -60,
+    -48,
+    -36,
+    -24,
+    -12
+   ]
+  },
+  "p_long": {
+   "feat": "amre",
+   "lags": [
+    -12,
+    -6,
+    -3,
+    0,
+    3,
+    6
+   ],
+   "lam": 0.3,
+   "gamma": 1.0,
+   "center": true,
+   "sigma": 0.3,
+   "local": 0.9,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.5,
+   "extra": true,
+   "base_days": 30
+  },
+  "p_long24": {
+   "feat": "amre",
+   "lags": [
+    -24,
+    -12,
+    -6,
+    0,
+    6,
+    12
+   ],
+   "lam": 0.3,
+   "gamma": 1.0,
+   "center": true,
+   "sigma": 0.3,
+   "local": 0.9,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.5,
+   "extra": true,
+   "base_days": 30
+  },
+  "p_fut": {
+   "feat": "ultra",
+   "lags": [
+    -6,
+    0,
+    6
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "cur": 1
+  },
+  "p_arc_rob": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 1.0,
+   "extra": true,
+   "kern": "arccos"
+  },
+  "p_all_arc": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "humid": true,
+   "slow": [
+    -72,
+    -66,
+    -60,
+    -54,
+    -48,
+    -42,
+    -36,
+    -30,
+    -24,
+    -18,
+    -12,
+    -6
+   ],
+   "iw": 0.5
+  }
+ },
+ "candidates": {},
+ "search_trials": 0,
+ "check_folds": [
+  "apr",
+  "gap_b",
+  "gap_c"
+ ],
+ "final_all_kernels": true,
+ "skip_holdout": true
+}

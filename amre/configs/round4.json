@@ -1,0 +1,864 @@
+{
+ "extra_kernels": {
+  "k_best": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_best32": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.4,
+   "local": 0.85,
+   "sectors": [
+    3,
+    2
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_best54": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.22,
+   "local": 0.95,
+   "sectors": [
+    5,
+    4
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_best75": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.16,
+   "local": 0.95,
+   "sectors": [
+    7,
+    5
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_beta1": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 1.0,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_rec10": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 10
+  },
+  "k_rec45": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 45
+  },
+  "k_lam06": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_lam24": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 2.4,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21
+  },
+  "k_wind": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "chan": [
+    0.6,
+    0.8,
+    1.3,
+    1.3,
+    1.3,
+    1.0,
+    1.0,
+    0.6
+   ]
+  },
+  "k_amb": {
+   "feat": "amre",
+   "lags": [
+    -3,
+    0
+   ],
+   "lam": 0.3,
+   "gamma": 1.0,
+   "center": true,
+   "sigma": 0.3,
+   "local": 0.9,
+   "sectors": [
+    4,
+    3
+   ],
+   "extra": true,
+   "beta": 0.5,
+   "base_days": 30
+  },
+  "k_amb_lags": {
+   "feat": "amre",
+   "lags": [
+    -6,
+    -3,
+    0,
+    3
+   ],
+   "lam": 0.3,
+   "gamma": 1.0,
+   "center": true,
+   "sigma": 0.3,
+   "local": 0.9,
+   "sectors": [
+    4,
+    3
+   ],
+   "extra": true,
+   "beta": 0.5,
+   "base_days": 30
+  },
+  "k_amb54": {
+   "feat": "amre",
+   "lags": [
+    -3,
+    0
+   ],
+   "lam": 0.3,
+   "gamma": 1.0,
+   "center": true,
+   "sigma": 0.22,
+   "local": 0.95,
+   "sectors": [
+    5,
+    4
+   ],
+   "extra": true,
+   "beta": 0.5,
+   "base_days": 30
+  },
+  "k_ak25": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "adapt": 0.25
+  },
+  "k_mos100": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0,
+   "extra": true,
+   "base_days": 21,
+   "mos": 100.0
+  },
+  "k_mos1000": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0,
+   "extra": true,
+   "base_days": 21,
+   "mos": 1000.0
+  },
+  "k_mosbeta": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.4,
+   "extra": true,
+   "base_days": 21,
+   "mos": 300.0
+  },
+  "k_arc": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos"
+  },
+  "k_matern": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "matern",
+   "ell": 2.0
+  },
+  "k_slow": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "slow": [
+    -24,
+    -18,
+    -12,
+    -9
+   ]
+  },
+  "k_ak10": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "adapt": 0.1
+  },
+  "k_arc_rec45": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 45,
+   "kern": "arccos"
+  },
+  "k_arc_lam03": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.3,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos"
+  },
+  "k_arc_lam12": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 1.2,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos"
+  },
+  "k_arc_d3": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "depth": 3
+  },
+  "k_arc54": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.22,
+   "local": 0.95,
+   "sectors": [
+    5,
+    4
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos"
+  },
+  "k_arc32": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.4,
+   "local": 0.85,
+   "sectors": [
+    3,
+    2
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos"
+  },
+  "k_arc_wind": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "chan": [
+    0.6,
+    0.8,
+    1.3,
+    1.3,
+    1.3,
+    1.0,
+    1.0,
+    0.6
+   ]
+  },
+  "k_arc_slow": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "slow": [
+    -24,
+    -18,
+    -12,
+    -9
+   ]
+  },
+  "k_arc_lags": {
+   "feat": "ultra",
+   "lags": [
+    -6,
+    -3,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "cur": 2
+  },
+  "k_arc_fut": {
+   "feat": "ultra",
+   "lags": [
+    -3,
+    0,
+    3
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.6,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "cur": 1
+  },
+  "k_mos3000": {
+   "feat": "ultra",
+   "lags": [
+    -2,
+    -1,
+    0
+   ],
+   "lam": 0.6,
+   "days": 90,
+   "hour_floor": 0.4,
+   "pixel_scale": true,
+   "sigma": 0.3,
+   "local": 0.85,
+   "sectors": [
+    4,
+    3
+   ],
+   "beta": 0.3,
+   "extra": true,
+   "base_days": 21,
+   "kern": "arccos",
+   "mos": 3000.0
+  }
+ },
+ "check_folds": [
+  "apr"
+ ],
+ "final_all_kernels": true,
+ "skip_holdout": true,
+ "check_nn": true,
+ "search_prefix": "r4",
+ "search_trials": 20,
+ "patience": 3,
+ "top_k": 5,
+ "final_seeds": 3,
+ "search_override": {
+  "base": "fusion"
+ },
+ "candidates": {
+  "f_coarse3": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 24,
+   "film": false,
+   "lr": 0.0006,
+   "bases": [
+    "arc",
+    "amb",
+    "mos"
+   ]
+  },
+  "f_coarse4": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 32,
+   "film": false,
+   "lr": 0.0006,
+   "bases": [
+    "arc",
+    "rec45",
+    "amb",
+    "mos"
+   ]
+  },
+  "f_coarse_long": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 40,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 24,
+   "film": false,
+   "lr": 0.0004,
+   "bases": [
+    "arc",
+    "amb",
+    "mos"
+   ]
+  },
+  "f_point3": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "point",
+   "width": 64,
+   "lr": 0.002,
+   "bases": [
+    "arc",
+    "amb",
+    "mos"
+   ]
+  },
+  "f_unet3": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 1.0,
+   "kind": "unet",
+   "width": 24,
+   "film": false,
+   "lr": 0.0008,
+   "bases": [
+    "arc",
+    "amb",
+    "mos"
+   ]
+  },
+  "f_unet_rank": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 1.0,
+   "kind": "unet",
+   "width": 32,
+   "rank": 32,
+   "lr": 0.001,
+   "bases": [
+    "arc",
+    "rec45",
+    "amb",
+    "mos"
+   ]
+  }
+ }
+}

@@ -1,0 +1,8 @@
+numpy
+pandas
+torch
+kaggle
+six  # missing dependency of kaggle CLI 2.2.5
+pypdf
+matplotlib
+scikit-learn  # exploratory probes only

@@ -1,0 +1,120 @@
+{
+ "kernels": {},
+ "candidates": {
+  "fx_coarse": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 24,
+   "film": false,
+   "lr": 0.0006,
+   "bases": [
+    "arc",
+    "eof"
+   ]
+  },
+  "fx_coarse3": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 24,
+   "film": false,
+   "lr": 0.0006,
+   "bases": [
+    "arc",
+    "amb",
+    "eof"
+   ]
+  },
+  "fx_unet": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 1.0,
+   "kind": "unet",
+   "width": 24,
+   "film": false,
+   "lr": 0.0008,
+   "bases": [
+    "arc",
+    "amb",
+    "eof"
+   ]
+  },
+  "fx_point": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "point",
+   "width": 64,
+   "lr": 0.002,
+   "bases": [
+    "arc",
+    "amb",
+    "eof"
+   ]
+  },
+  "fx_coarse_d0": {
+   "base": "fusion",
+   "loss": "charb",
+   "wd": 0.05,
+   "drop": 0.2,
+   "noise": 0.02,
+   "epochs": 24,
+   "clim_days": 45,
+   "emb": 4,
+   "mixup": 0.4,
+   "kind": "coarse",
+   "width": 32,
+   "film": false,
+   "lr": 0.0006,
+   "drop_hours": [
+    0
+   ],
+   "bases": [
+    "arc",
+    "amb",
+    "eof"
+   ]
+  }
+ },
+ "search_trials": 10,
+ "search_prefix": "fx",
+ "patience": 2,
+ "top_k": 5,
+ "final_seeds": 2,
+ "search_override": {
+  "base": "fusion",
+  "bases": [
+   "arc",
+   "amb",
+   "eof"
+  ]
+ },
+ "skip_holdout": true
+}
