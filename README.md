@@ -26,7 +26,7 @@
 **ApuCast** convierte el pronóstico meteorológico global (**GFS, ~27 km**) en pronósticos de alta resolución (**3 km**) de temperatura, humedad relativa y viento para la **Cordillera Blanca y el Callejón de Huaylas (Áncash, Perú)**, traducidos a alertas claras y accionables para agricultores y comunidades rurales en **Español y Quechua Ancashino**.
 
 - **Aplicación web en vivo:** https://apucast.vercel.app
-- **Video pitch:** `[pegar link al video pitch]`
+- **Video pitch:** [Video](https://drive.google.com/drive/folders/1_VvDmHTCajHbjKF0RVw-cnsQiYVU-t2U?usp=sharing)
 - **Reporte para el jurado:** [REPORTE_PRODUCTO.md](REPORTE_PRODUCTO.md)
 
 
