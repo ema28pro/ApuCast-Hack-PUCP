@@ -43,11 +43,10 @@
 
 ## Modelo ganador en producción (`D01_seguro` / `final_D01_00best` — Score público Kaggle: `0.52506`)
 
-El producto corre en vivo el motor neuronal **`D01_seguro` (`0.52502`)**, base directa de nuestra mejor submission final **`final_D01_00best` (`0.52506`)**, que suma un refinamiento estadístico dedicado al reinicio diario de WRF a las `00 UTC` (línea AMRE, rama `dnl_dev`):
-
-- **Base `V11` + calibración `P9` (`0.52406`):** `DailyTrajectoryUNetV11` (`v11_ep46/52/55_int8.onnx`) + calibración estacional `P9_V11_debias_windx105` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s`, `U, V × 1.05` fuera de `00 UTC`).
-- **Ensamble Residual UNet (`F01–F05`):** exportado a ONNX INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`) y mezclado con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
-- **Peso total en producción:** `18.67 MB` en `models/production/` (cero PyTorch en producción, `< 220 MB` RAM en Render Free).
+- **En Kaggle (`0.52506`):** el ensamble completo combina la base `V11` + calibración `P9` (`0.52406`) + **11 redes Residual UNet (`F01–F05`)** (`D01_seguro`, `0.52502`) + refinamiento estadístico dedicado al reinicio `00 UTC` de WRF (AMRE, `final_D01_00best`, `0.52506`). Los pesos PyTorch completos (`168.71 MB`) están en `models/submission_weights/`.
+- **En el producto desplegado (`models/production/`, `18.67 MB`):** para correr en vivo dentro de los `512 MB` de RAM de Render Free (CPU, sin PyTorch), desplegamos una **versión ligera en ONNX Runtime INT8** del mismo núcleo:
+  - **Base `V11` + calibración exacta `P9`:** `v11_ep46/52/55_int8.onnx` (`3 × 5.05 MB`, `MAE = 0.08 °C` en `T`) + offsets/escala `P9` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s`, `U, V × 1.05` fuera de `00 UTC`).
+  - **Residual UNet `F01` (`seed 0`):** exportada a ONNX INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`, `MAE = 0.0076`) y mezclada con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
 
 
 ## Estructura del repositorio
