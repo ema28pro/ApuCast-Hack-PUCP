@@ -31,6 +31,7 @@ export interface TopBarProps {
   onSelectLandmark: (lm: LandmarkDTO) => void;
   locating: boolean;
   onLocateMe: () => void;
+  onOpenAbout: () => void;
 }
 
 const LAYER_OPTIONS: Array<{
@@ -112,6 +113,7 @@ export default function TopBar({
   onSelectLandmark,
   locating,
   onLocateMe,
+  onOpenAbout,
 }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [layerOpen, setLayerOpen] = useState(false);
@@ -146,8 +148,16 @@ export default function TopBar({
 
   return (
     <header className="pointer-events-none absolute inset-x-3 top-3 z-30 flex flex-wrap items-center justify-between gap-2">
-      {/* Identidad limpia */}
-      <div className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3.5 py-2 shadow-lg backdrop-blur-md">
+      {/* Identidad limpia (clic lleva a /about) */}
+      <a
+        href="/about"
+        onClick={(e) => {
+          e.preventDefault();
+          onOpenAbout();
+        }}
+        title="Acerca de ApuCast"
+        className="pointer-events-auto flex items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-slate-900/85 px-3.5 py-2 shadow-lg backdrop-blur-md transition-colors hover:border-cyan-500/40"
+      >
         <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-cyan-500/20 text-cyan-300">
           <Mountain className="h-4.5 w-4.5" aria-hidden="true" />
         </span>
@@ -155,7 +165,7 @@ export default function TopBar({
           <p className="text-sm font-bold tracking-tight text-white">ApuCast</p>
           <p className="text-[11px] text-slate-400">Clima exacto para el campo</p>
         </div>
-      </div>
+      </a>
 
       {/* Controles simples con dropdowns estilizados */}
       <div className="pointer-events-auto flex items-center gap-2">

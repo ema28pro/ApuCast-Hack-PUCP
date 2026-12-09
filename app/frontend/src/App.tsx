@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, LocateFixed, RefreshCw, X } from "lucide-react";
+import AboutPage from "./components/AboutPage";
 import MapView, { type MapPin } from "./components/MapView";
 import TopBar, { type MapLayerOption } from "./components/TopBar";
 import WeatherSheet from "./components/WeatherSheet";
@@ -18,6 +19,7 @@ import type {
 import { latLonToCell, type CellRef } from "./utils/gridGeometry";
 
 export default function App() {
+  const [pathname, setPathname] = useState<string>(() => window.location.pathname);
   const [meta, setMeta] = useState<GridMetaDTO | null>(null);
   const [bootError, setBootError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -48,6 +50,19 @@ export default function App() {
       return true;
     }
   });
+
+  const navigateTo = useCallback((nextPath: string) => {
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+    }
+    setPathname(nextPath);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -244,6 +259,10 @@ export default function App() {
     setSheetMinimized(false);
   }, []);
 
+  if (pathname === "/about" || pathname === "/about/") {
+    return <AboutPage onBack={() => navigateTo("/")} />;
+  }
+
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-slate-950">
       <MapView
@@ -270,6 +289,7 @@ export default function App() {
         onSelectLandmark={handleSelectLandmark}
         locating={locating}
         onLocateMe={() => locateUser(meta)}
+        onOpenAbout={() => navigateTo("/about")}
       />
 
       {/* Notificación toast flotante (no ocupa espacio en el panel) */}

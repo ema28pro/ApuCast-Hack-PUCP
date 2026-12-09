@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://apucast-api.onrender.com/:path*"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
     }
   ]
 }
