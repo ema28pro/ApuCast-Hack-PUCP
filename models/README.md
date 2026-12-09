@@ -1,20 +1,22 @@
 # models/
 
-Aquí van los **pesos de tu modelo final**: los mismos que generaron tu submission de Kaggle y que carga tu producto (`app/backend/`).
+Esta carpeta contiene los **pesos de producción del modelo ganador (`D01_seguro`, score público Kaggle `0.52502`)** que carga el backend (`app/backend/model/`). Todos los archivos pesan en conjunto **`18.67 MB`** (muy por debajo del límite de 100 MB de GitHub, por lo que no requieren descarga externa).
 
-## Estructura esperada por el backend
+## Contenido de `models/production/`
 
 ```text
-models/
-└── production/            ← Carpeta oficial que lee el backend (`model_meta.json` + `*.onnx`)
+models/production/
+├── model_meta.json             ← configuración de inferencia (V11 + P9 + mezcla D01_seguro)
+├── v11_ep46_int8.onnx          ← motor base V11 para U, V (5.05 MB, INT8)
+├── v11_ep52_int8.onnx          ← motor base V11 para RH (5.05 MB, INT8)
+├── v11_ep55_int8.onnx          ← motor base V11 para T (5.05 MB, INT8)
+├── d01_unet_f01_int8.onnx      ← Residual UNet F01 para mezcla D01_seguro (3.52 MB, INT8)
+├── p9_calibration/             ← pesos_P9.pt y params.json oficiales (0.52406)
+└── d01_calibration/            ← pesos_D01.pt y params.json oficiales (0.52502)
 ```
 
-Para generar `models/production/` desde cualquier checkpoint PyTorch final:
+## Regenerar pesos ONNX desde checkpoints PyTorch
+
 ```bash
 python app/backend/model/scripts/optimize_to_onnx.py --ckpt <ruta_al_checkpoint.pt> --quantize-int8
 ```
-
-- Guarda solo los pesos, sin el estado del optimizador. Por ejemplo, en PyTorch: `torch.save(model.state_dict(), "models/modelo.pt")`.
-- Si aun así pasan de **100 MB** (el límite de GitHub), súbelos a Google Drive o Hugging Face, con acceso para cualquiera con el link, y pon el link en el README principal y aquí.
-
-Link a los pesos (solo si no están en esta carpeta): [pegar link]

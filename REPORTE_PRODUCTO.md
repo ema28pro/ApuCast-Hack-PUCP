@@ -1,45 +1,65 @@
-# Reporte del producto · [Nombre del equipo]
+# Reporte del producto · ShadowBytes (ApuCast)
 
-> **Plantilla.** Copia este archivo a la raíz del repositorio de tu equipo y responde cada sección. Sé breve y concreto: 1 a 2 párrafos por pregunta, con números donde puedas. El jurado lo lee durante la preselección.
-
-**Integrantes:** [Nombre 1], [Nombre 2], [Nombre 3], [Nombre 4]
-**Producto:** [link al aplicativo o "se ejecuta en local, ver README"]
-**Video pitch:** [link]
+**Integrantes:** `[Completar nombres de los integrantes]`
+**Producto:** https://apucast.vercel.app (API: https://apucast-api.onrender.com · Modelo: https://apucast-model.onrender.com)
+**Video pitch:** `[pegar link al video pitch]`
 
 ---
 
 ## 1. ¿Qué modelo o arquitectura usaron?
 
-Describe tu modelo de downscaling: arquitectura (por ejemplo, CNN, U-Net, ConvLSTM, transformer), qué entradas usa (horas del GFS, relieve, variables extra creadas a partir de la data oficial), la función de pérdida y cómo validaste (qué corte temporal).
+Construimos un sistema de downscaling climático de dos etapas (`D01_seguro`), entrenado exclusivamente con la data oficial de la competencia (`train.npz`, `static.npz`) y validado con cortes cronológicos estrictos (`O1`, `O2`, `O3`, nunca splits aleatorios):
+
+1. **Base calibrada `P9` (`0.52406`):** sobre el ensamble multi-familia **`V11`** (`DailyTrajectoryUNetV11` de trayectoria diaria 24 h UTC + relieve DEM y gradientes topográficos, `0.51993`), aplicamos la capa de calibración estacional `P9_V11_debias_windx105` (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s` y amplitud de viento `U, V × 1.05` fuera de `00 UTC`).
+2. **Mezcla ganadora `D01_seguro` (`0.52502`):** combinamos `P9` con un ensamble propio de **11 redes Residual UNet** (`F01–F05`, ventanas temporales `±6 h` / `±12 h`, 8 canales topográficos derivados del DEM y pesos EMA) desplazado a la media calibrada de `P9` en horas no-`00 UTC` (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`). Para despliegue en CPU de 512 MB RAM (Render Free), fusionamos las capas LayerScale y cuantizamos el motor neuronal a **ONNX INT8** (`18.67 MB` en total, `MAE = 0.08 °C` en `T` y `0.0076` en la UNet).
 
 | | |
 |---|---|
-| Arquitectura | |
-| Parámetros / tamaño de los pesos | |
-| Score en el leaderboard público | |
-| Score en tu validación local | |
-| Tiempo de inferencia (24 horas de pronóstico) y hardware | |
+| Arquitectura | **`D01_seguro`**: `DailyTrajectoryUNetV11` + calibración `P9` + Residual UNet (`F01–F05`) en ONNX Runtime INT8 |
+| Parámetros / tamaño de los pesos | `18.67 MB` totales en `models/production/` (`3 × 5.05 MB` V11 INT8 + `3.52 MB` UNet F01 INT8 + calibraciones P9/D01) |
+| Score en el leaderboard público | **`0.52502`** (`D01_seguro` y `D02`; `0.52406` en `P9`; `0.51993` en `V11`) |
+| Score en validación local | `0.4811` backtest cronológico `O3` (ensamble UNet); ganancia validada en 300 particiones temporales (+0.0021 a +0.0028) |
+| Tiempo de inferencia (48 h de pronóstico) y hardware | `~40 s` en CPU local (`~110 s` en 0.1 vCPU de Render Free) para las 48 h completas; servido al usuario en **`< 30 ms`** desde caché RAM refrescado cada 6 h |
+
+---
 
 ## 2. ¿Para quién es y qué problema le resuelve?
 
-¿Quién es tu usuario concreto (agricultor, guía de montaña, municipalidad…)? ¿Qué decisión/accion/etc toma hoy sin buena información y qué decide/toma/etc distinto con tu producto?
+**Usuario protagonista:** agricultores y pequeños productores del Callejón de Huaylas y la Cordillera Blanca (papa, maíz, quinua en Huaraz, Carhuaz, Yungay, Caraz, Chavín y anexos altos).
+
+Hoy un agricultor depende de apps de clima globales (~27 km por celda) que promedian el fondo templado del valle con la ladera fría de la quebrada: la app puede marcar `6 °C` (sin aviso) mientras en su parcela ocurre una helada de `−1 °C` que quema el sembrío de papa, o no avisar de ráfagas encajonadas (`≥ 29 km/h`) que desperdician la fumigación por deriva. Con **ApuCast**, el agricultor ubica su parcela o pueblo en 2 toques y decide **antes del anochecer** si activar riego preventivo/cobertura/humo, si posponer la fumigación o si revisar su cultivo contra la *rancha* (*Phytophthora infestans*).
+
+---
 
 ## 3. ¿Cuál es la propuesta de valor del producto?
 
-En una o dos frases: qué gana el usuario al usar tu producto. Si puedes, cuantifícalo (tiempo, dinero, riesgo evitado, alcance).
+**ApuCast** lleva pronósticos con precisión de **3 km** (donde antes solo había mapas globales de 27 km) a una interfaz tan simple como una app de clima móvil, traduciendo los números meteorológicos en **decisiones agrícolas concretas y boletines hablados y compartibles por WhatsApp en Español y Quechua Ancashino**.
+
+Esto permite anticipar heladas nocturnas, evitar pérdidas de agroquímicos por viento y compartir alertas comunitarias en menos de 10 segundos desde cualquier teléfono, gratis y sin instalar aplicaciones.
+
+---
 
 ## 4. ¿Por qué tu producto es diferente a algo usual?
 
-¿Qué lo distingue de una app de clima común o de un mapa con el pronóstico? ¿Qué hace que el usuario lo prefiera?
+- **Diseñado para el campo, no para meteorólogos:** interfaz minimalista sin menús recargados ni jerga técnica; panel móvil compacto (~25% de pantalla) con tira horaria intuitiva y alerta principal en lenguaje cotidiano.
+- **Boletín bilingüe Español + Quechua Ancashino (Audio + Imagen y texto para WhatsApp):** con 1 toque la alerta se lee en voz alta (Web Speech API, gratis y offline) o se genera al vuelo una **tarjeta PNG (`1080×1180`) + texto bilingüe** con vocabulario agrícola real del Callejón de Huaylas (*qasa*, *sinchi wayra*, *rancha qishay*, *tsapay*) lista para reenviar al grupo de WhatsApp de la comunidad.
+- **Transparencia científica en 1 clic (`ⓘ`):** sin estorbar al agricultor, dos íconos discretos `ⓘ` permiten al técnico o jurado inspeccionar en vivo la **gráfica comparativa de 24 h (`ApuCast 3 km vs. GFS 27 km` con `Δ °C`)** y la **fórmula + umbrales oficiales** de cada capa del mapa (SENAMHI, Escala Beaufort OMM, Criterio Hutton y NWS-NOAA).
+
+---
 
 ## 5. ¿Cómo usa el producto la salida de tu modelo?
 
-Explica el flujo de punta a punta: de dónde sale el GFS, cómo pasa por tu modelo y qué hace el producto con los mapas de 3 km. Si agregaste otras herramientas alrededor (LLM, traducción, alertas, otras fuentes de datos), di qué aporta cada una.
+Flujo completamente automatizado punta a punta:
+
+1. **Ingesta GFS en vivo:** cada 6 horas, el Contenedor 1 (`apucast-api`) descarga la grilla GFS de 48 h desde Open-Meteo (`17×13×4`: `RH`, `T`, `U`, `V`).
+2. **Inferencia IA de 3 km (`D01_seguro`):** envía la trayectoria al Contenedor 2 (`apucast-model`), que ejecuta en **ONNX Runtime INT8** `V11 + P9 + UNet F01` con el relieve `DEM 70×35` y devuelve las 48 matrices de `70×35×4` a 3 km.
+3. **Motor de riesgo y alertas (`risk_engine.py`):** sobre la serie de 3 km calcula sensación térmica (**NWS-NOAA**), alertas de helada (**SENAMHI**), viento de fumigación (**Beaufort OMM**), riesgo de rancha (**Criterio Hutton**: `T_mín ≥ 10 °C` y `≥ 6 h` con `RH ≥ 90%`) e índice compuesto `0–100`, almacenando todo en caché RAM (`< 30 ms` por consulta).
+4. **Visualización y respaldo:** el frontend (`MapLibre GL JS` 2D/3D en Vercel) renderiza 5 capas interactivas (**Temp. + Viento**, **Temperatura**, **Viento**, **Humedad**, **Riesgo agrícola**), compara contra el GFS 27 km en el gráfico `ⓘ` y, si el usuario está en otra región del Perú fuera de Áncash, activa automáticamente el respaldo con Open-Meteo informando que aún no hay cobertura de alta precisión allí.
+
+---
 
 ## 6. Limitaciones y próximos pasos
 
-¿Dónde falla o es menos confiable tu modelo o tu producto (zonas, variables, horas)? ¿Que podrías agregarle al producto? ¿Qué harían con más tiempo?
-
 - **Dominio geográfico actual (Cordillera Blanca, `70×35` celdas de 3 km):** el modelo fue entrenado exclusivamente con simulaciones WRF del proyecto AIRE-ANDINO sobre Áncash. Aunque las entradas de inferencia —pronóstico global GFS (Open-Meteo) y relieve DEM (SRTM/Copernicus)— existen gratis para todo el Perú, la arquitectura actual incorpora parámetros fijos por píxel (p. ej. `hour_bias`, `static_emb` y ejes PCA locales de viento del Callejón de Huaylas) que maximizan precisión en Áncash pero impiden trasladarla directamente a otra región sin recalibración.
 - **Próximo paso para escalar a todo el Perú (Cusco, Puno, Arequipa, etc.):** entrenar una variante 100% agnóstica a la ubicación (alimentada únicamente por `GFS + DEM + pendiente/orientación`, sin sesgos fijos por píxel) y validarla/calibrarla con nuevas simulaciones WRF o estaciones de SENAMHI de cada cuenca andina.
-- **Limitaciones metodológicas de alertas:** el índice compuesto `0–100` es un indicador heurístico propio para visualización multi-amenaza; las alertas detalladas siguen criterios documentados (SENAMHI para heladas, Escala Beaufort OMM para viento, NWS/Environment Canada para Wind Chill y Criterio Hutton para rancha — ver `app/backend/METODOLOGIA_ALERTAS.md`).
+- **Limitaciones metodológicas de alertas:** el índice compuesto `0–100` es un indicador heurístico propio para visualización multi-amenaza; las alertas detalladas siguen criterios documentados (SENAMHI para heladas, Escala Beaufort OMM para viento, NWS/Environment Canada para Wind Chill y Criterio Hutton para rancha — ver [app/backend/METODOLOGIA_ALERTAS.md](app/backend/METODOLOGIA_ALERTAS.md)).

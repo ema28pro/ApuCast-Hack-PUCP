@@ -50,14 +50,38 @@ app/backend/
     └── scripts/               (optimize_to_onnx.py + architectures/ solo para exportar)
 ```
 
+## Modelo activo en producción (`D01_seguro` — `0.52502`)
+
+El Contenedor 2 (`apucast-model`) carga automáticamente `models/production/model_meta.json` y ejecuta en **ONNX Runtime INT8** (cero PyTorch, `< 220 MB` RAM):
+- **Base `V11`** (`v11_ep46/52/55_int8.onnx`) + **calibración `P9`** (`RH +1.784 %`, `T −0.122 K`, `V −0.033 m/s`, `U, V × 1.05` fuera de `00 UTC`).
+- **Residual UNet `F01`** (`d01_unet_f01_int8.onnx`, `3.52 MB`) mezclado con los pesos exactos de **`D01_seguro`** (`U: 82/18`, `V: 84/16`, `T: 83/17`, `RH y 00 UTC: 100% P9`).
+
 ## Ejecutar en local
 
-Desde la **raíz del repositorio**:
+Desde la **raíz del repositorio** (requiere `data/static.npz` y `models/production/`):
+
+### Opción A — `uvicorn` (2 terminales)
 
 ```bash
-pip install -r app/backend/api/requirements.txt
+# Terminal 1 (Contenedor 2 — Modelo ONNX INT8)
 pip install -r app/backend/model/requirements.txt
-uvicorn app.backend.api.main:app --reload --port 8000
+uvicorn app.backend.model.main:app --host 127.0.0.1 --port 8001
+
+# Terminal 2 (Contenedor 1 — API + Caché GFS)
+pip install -r app/backend/api/requirements.txt
+APUCAST_MODEL_SERVICE_URL=http://127.0.0.1:8001 uvicorn app.backend.api.main:app --host 127.0.0.1 --port 8000
+```
+
+### Opción B — Docker (2 contenedores)
+
+```bash
+docker network create apucast-net
+docker build -f app/backend/model/Dockerfile -t apucast-model .
+docker run -d --name apucast-model --network apucast-net -p 8001:8001 -v "$(pwd)/data:/app/data:ro" apucast-model
+
+docker build -f app/backend/api/Dockerfile -t apucast-api .
+docker run -d --name apucast-api --network apucast-net -p 8000:8000 \
+  -e APUCAST_MODEL_SERVICE_URL=http://apucast-model:8001 -v "$(pwd)/data:/app/data:ro" apucast-api
 ```
 
 Documentación interactiva (Swagger): `http://localhost:8000/docs`

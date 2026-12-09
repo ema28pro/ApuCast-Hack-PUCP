@@ -1,6 +1,22 @@
-# Changelog — ApuCast Backend (Hackathon IA PUCP 2026)
+# Changelog — ApuCast (Hackathon IA PUCP 2026)
 
-Todos los cambios relevantes de la arquitectura backend, optimización del modelo e integración de despliegue se documentan en este archivo.
+Todos los cambios relevantes del producto, modelo, backend, frontend y despliegue se documentan en este archivo.
+
+## [1.0.0] - 2026-12-08 — Entrega Final (`D01_seguro` `0.52502` + UX Campo + Boletín Quechua)
+
+### Modelo y reproducibilidad
+- Actualizado el motor de producción a **`D01_seguro` (`0.52502` en Kaggle)**: `V11` ONNX INT8 + calibración `P9_V11_debias_windx105` + Residual UNet `F01` cuantizado INT8 (`d01_unet_f01_int8.onnx`, `3.52 MB`), total `18.67 MB` en `models/production/`.
+- Agregados los 3 notebooks reproducibles en `train/`: `submission_notebook.ipynb` (`D01_seguro` y `D02`), `p9_calibracion.ipynb` (`P9`) y `v11_base_notebook.ipynb` (`V11`).
+- Completados `REPORTE_PRODUCTO.md`, `README.md`, `models/README.md`, `app/backend/README.md` y `app/frontend/README.md` con URLs en producción y guía local (Python + Docker).
+
+### Frontend (`https://apucast.vercel.app`)
+- Rediseño minimalista enfocado en agricultores (*Clima exacto para el campo*) con detección de ubicación, respaldo Open-Meteo fuera de Áncash, animación de calibración térmica y panel minimizable (~25% de alto en móvil).
+- Boletín bilingüe **Español + Quechua Ancashino** con audio instantáneo (Web Speech API) y envío conjunto de **imagen PNG + texto** a WhatsApp.
+- Selector desplegable de 5 capas con botón **`ⓘ`** explicando la metodología de cada capa y botón **`ⓘ`** con gráfica comparativa de 24 h **ApuCast 3 km vs. GFS 27 km**.
+
+### Backend (`https://apucast-api.onrender.com` · `https://apucast-model.onrender.com`)
+- Auditoría científica de `risk_engine.py` (**SENAMHI**, **Escala Beaufort OMM**, **NWS-NOAA**, **Criterio Hutton** para rancha) documentada en `app/backend/METODOLOGIA_ALERTAS.md`.
+- Merge limpio de `backend` en `main`.
 
 ## [0.2.0] - 2026-12-08 — Arquitectura 2-Contenedores para Render Free + Exportación ONNX Reproducible
 
