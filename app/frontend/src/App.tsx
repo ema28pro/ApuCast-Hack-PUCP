@@ -276,15 +276,17 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed left-1/2 top-16 z-40 flex max-w-sm -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-amber-500/40 bg-slate-950/95 px-4 py-2.5 text-xs font-medium text-amber-100 shadow-2xl backdrop-blur-xl"
+          className="fixed inset-x-3 top-28 z-40 flex items-center justify-between gap-2.5 rounded-2xl border border-amber-500/40 bg-slate-950/95 px-3.5 py-2 text-xs font-medium text-amber-100 shadow-2xl backdrop-blur-xl sm:inset-x-auto sm:left-1/2 sm:top-16 sm:max-w-md sm:-translate-x-1/2"
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
-          <span>{toast}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <span className="leading-snug">{toast}</span>
+          </div>
           <button
             type="button"
             onClick={() => setToast(null)}
             aria-label="Cerrar notificación"
-            className="ml-1 rounded-lg p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="shrink-0 rounded-lg p-0.5 text-slate-400 hover:bg-slate-800 hover:text-white"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -340,7 +342,7 @@ export default function App() {
       {(booting || (!bootError && !tempSnapshot)) && (
         <div
           role="status"
-          className="pointer-events-none fixed left-1/2 top-16 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-cyan-500/40 bg-slate-950/85 px-4 py-2 text-xs font-medium text-cyan-100 shadow-2xl backdrop-blur-xl"
+          className="pointer-events-none fixed left-1/2 top-28 z-40 flex -translate-x-1/2 items-center gap-2.5 whitespace-nowrap rounded-full border border-cyan-500/40 bg-slate-950/85 px-4 py-2 text-xs font-medium text-cyan-100 shadow-2xl backdrop-blur-xl sm:top-16"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin text-cyan-300" aria-hidden="true" />
           <span>Calibrando mapa climático…</span>
