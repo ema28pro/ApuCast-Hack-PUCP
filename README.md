@@ -160,11 +160,10 @@ npm run build
 
 Carhuancho, C., Villanueva, E., Yarlequé, C., Principe, R. E., & Castromonte, M. (2025). *Generating high-resolution climate data in the Andes using artificial intelligence: A lightweight alternative to the WRF model.* Artificial Intelligence in Geosciences, 6, 100143. https://doi.org/10.1016/j.aiig.2025.100143
 
----
 
 ## Equipo · ShadowBytes
 
-- **Emanuel López Franco**
-- **Manuel Vilcazan Mendoza**
-- **Arthur**
-- **Daniel**
+- **Emanuel López Franco** — [@ema28pro](https://github.com/ema28pro)
+- **Manuel Vilcazan Mendoza** — [@phaletasss-max](https://github.com/phaletasss-max)
+- **Arthur** — `[@github-arthur](https://github.com/usuario)`
+- **Daniel** — `[@github-daniel](https://github.com/usuario)`
