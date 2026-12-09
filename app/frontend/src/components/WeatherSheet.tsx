@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -6,6 +6,7 @@ import {
   CloudFog,
   Compass,
   Droplets,
+  Info,
   Loader2,
   MapPin,
   MessageCircle,
@@ -18,9 +19,10 @@ import {
   Volume2,
   VolumeX,
   Wind,
+  X,
 } from "lucide-react";
 import type { OpenMeteoPointForecast } from "../services/openMeteoClient";
-import type { AlertItemDTO, PointForecastDTO, RiskLevel } from "../types/api";
+import type { AlertItemDTO, HourlyPointStatDTO, PointForecastDTO, RiskLevel } from "../types/api";
 import type { MapLayerOption } from "./TopBar";
 import {
   buildSpanishSpokenText,
@@ -82,6 +84,205 @@ function alertIcon(alert: AlertItemDTO) {
   return <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />;
 }
 
+/** Gráfica SVG ligera de 24 h comparando ApuCast 3 km vs. GFS global 27 km. */
+function CompareChartCard({
+  hourly,
+  hourIndex,
+  locationName,
+  onClose,
+}: {
+  hourly: HourlyPointStatDTO[];
+  hourIndex: number;
+  locationName: string;
+  onClose?: () => void;
+}) {
+  const series = hourly.slice(0, 24);
+  if (series.length < 2) return null;
+
+  const activeIdx = Math.min(hourIndex, series.length - 1);
+  const active = series[activeIdx];
+  const delta = active.temp_c - active.gfs_temp_c;
+
+  const allVals = series.flatMap((h) => [h.temp_c, h.gfs_temp_c]);
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
+  const pad = Math.max(1.2, (rawMax - rawMin) * 0.14);
+  const yMin = rawMin - pad;
+  const yMax = rawMax + pad;
+  const ySpan = Math.max(1, yMax - yMin);
+
+  const W = 276;
+  const H = 104;
+  const ML = 26;
+  const MR = 8;
+  const MT = 8;
+  const MB = 18;
+  const plotW = W - ML - MR;
+  const plotH = H - MT - MB;
+
+  const xAt = (i: number) => ML + (i / (series.length - 1)) * plotW;
+  const yAt = (v: number) => MT + ((yMax - v) / ySpan) * plotH;
+
+  const apuPts = series.map((h, i) => `${xAt(i).toFixed(1)},${yAt(h.temp_c).toFixed(1)}`).join(" ");
+  const gfsPts = series.map((h, i) => `${xAt(i).toFixed(1)},${yAt(h.gfs_temp_c).toFixed(1)}`).join(" ");
+  const apuArea = `${xAt(0).toFixed(1)},${(MT + plotH).toFixed(1)} ${apuPts} ${xAt(series.length - 1).toFixed(1)},${(MT + plotH).toFixed(1)}`;
+
+  const yMid = (rawMin + rawMax) / 2;
+  const tickIndices = [0, 6, 12, 18, series.length - 1];
+
+  return (
+    <div className="w-[300px] rounded-2xl border border-slate-700/90 bg-slate-950/95 p-3 text-slate-200 shadow-2xl backdrop-blur-xl">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[11px] font-bold text-white">ApuCast 3 km vs. GFS 27 km</p>
+          <p className="truncate text-[10px] text-slate-400">
+            {locationName} · Próximas 24 h
+          </p>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar comparativa"
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {/* Lectura puntual en la hora seleccionada */}
+      <div className="mt-2 flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/80 px-2.5 py-1.5 text-[10px]">
+        <span className="text-cyan-300">
+          3 km: <strong className="tabular-nums text-white">{active.temp_c.toFixed(1)}°</strong>
+        </span>
+        <span className="text-amber-300">
+          27 km: <strong className="tabular-nums text-white">{active.gfs_temp_c.toFixed(1)}°</strong>
+        </span>
+        <span
+          className={`rounded-md px-1.5 py-0.5 font-bold tabular-nums ${
+            Math.abs(delta) >= 2
+              ? "bg-cyan-500/20 text-cyan-200"
+              : "bg-slate-800 text-slate-300"
+          }`}
+        >
+          Δ {delta >= 0 ? "+" : ""}
+          {delta.toFixed(1)}°C
+        </span>
+      </div>
+
+      {/* Gráfica SVG */}
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="mt-2 h-[104px] w-full overflow-visible"
+        role="img"
+        aria-label="Comparativa de temperatura entre ApuCast 3 km y GFS 27 km"
+      >
+        <defs>
+          <linearGradient id="apucastAreaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#22d3ee" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+
+        {/* Líneas guía horizontales */}
+        {[rawMax, yMid, rawMin].map((val, idx) => {
+          const y = yAt(val);
+          return (
+            <g key={idx}>
+              <line
+                x1={ML}
+                x2={W - MR}
+                y1={y}
+                y2={y}
+                stroke="rgba(148, 163, 184, 0.16)"
+                strokeDasharray="2 2"
+              />
+              <text
+                x={ML - 4}
+                y={y + 3}
+                textAnchor="end"
+                fontSize="8"
+                fill="#94a3b8"
+              >
+                {Math.round(val)}°
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Área bajo curva ApuCast 3 km */}
+        <polygon points={apuArea} fill="url(#apucastAreaGrad)" />
+
+        {/* Línea punteada GFS 27 km */}
+        <polyline
+          points={gfsPts}
+          fill="none"
+          stroke="#fbbf24"
+          strokeWidth="1.6"
+          strokeDasharray="4 3"
+          strokeLinecap="round"
+        />
+
+        {/* Línea sólida ApuCast 3 km */}
+        <polyline
+          points={apuPts}
+          fill="none"
+          stroke="#22d3ee"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Marcador vertical en la hora activa */}
+        <line
+          x1={xAt(activeIdx)}
+          x2={xAt(activeIdx)}
+          y1={MT}
+          y2={MT + plotH}
+          stroke="rgba(226, 232, 240, 0.35)"
+          strokeDasharray="2 2"
+        />
+        <circle cx={xAt(activeIdx)} cy={yAt(active.gfs_temp_c)} r="2.8" fill="#fbbf24" />
+        <circle
+          cx={xAt(activeIdx)}
+          cy={yAt(active.temp_c)}
+          r="3.4"
+          fill="#22d3ee"
+          stroke="#020617"
+          strokeWidth="1.2"
+        />
+
+        {/* Eje X */}
+        {tickIndices.map((idx) => (
+          <text
+            key={idx}
+            x={xAt(idx)}
+            y={H - 3}
+            textAnchor={idx === 0 ? "start" : idx === series.length - 1 ? "end" : "middle"}
+            fontSize="8"
+            fill="#94a3b8"
+          >
+            {idx === 0 ? "Ahora" : series[idx].timestamp_lima}
+          </text>
+        ))}
+      </svg>
+
+      {/* Leyenda */}
+      <div className="mt-1 flex items-center justify-between text-[9.5px] text-slate-400">
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-0.5 w-3 rounded-full bg-cyan-400" />
+          ApuCast (3 km)
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="inline-block h-0.5 w-3 border-t border-dashed border-amber-400" />
+          GFS global (27 km)
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function WeatherSheet({
   point,
   outsideForecast,
@@ -100,12 +301,28 @@ export default function WeatherSheet({
   const [bulletinLang, setBulletinLang] = useState<BulletinLang>("es");
   const [speaking, setSpeaking] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [compareHover, setCompareHover] = useState(false);
+  const [comparePinned, setComparePinned] = useState(false);
+  const compareRef = useRef<HTMLDivElement | null>(null);
+
+  const showCompare = compareHover || comparePinned;
 
   useEffect(() => {
     stopSpeaking();
     setSpeaking(false);
     return () => stopSpeaking();
   }, [point?.nearest_landmark, hourIndex]);
+
+  useEffect(() => {
+    if (!comparePinned) return;
+    const onOutside = (e: MouseEvent) => {
+      if (compareRef.current && !compareRef.current.contains(e.target as Node)) {
+        setComparePinned(false);
+      }
+    };
+    window.addEventListener("mousedown", onOutside);
+    return () => window.removeEventListener("mousedown", onOutside);
+  }, [comparePinned]);
 
   const isOutside = !point && (outsideForecast !== null || outsideLoading);
   const activeHourly3km = point?.hourly[hourIndex] ?? point?.hourly[0] ?? null;
@@ -174,9 +391,9 @@ export default function WeatherSheet({
       aria-label="Pronóstico del clima"
       className="pointer-events-none fixed inset-x-2 bottom-2 z-20 flex justify-center md:inset-x-auto md:right-3 md:bottom-3 md:justify-end"
     >
-      <div className="pointer-events-auto w-full max-w-md overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/90 shadow-2xl backdrop-blur-xl md:w-[340px] md:rounded-3xl">
+      <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-slate-700/80 bg-slate-950/90 shadow-2xl backdrop-blur-xl md:w-[340px] md:rounded-3xl">
         {/* Mini barra superior explicando qué muestran los colores del mapa + minimizar */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-900/70 px-3 py-1 text-[10px] text-slate-300 md:px-3.5 md:py-1.5">
+        <div className="flex items-center justify-between gap-2 rounded-t-2xl border-b border-slate-800/80 bg-slate-900/70 px-3 py-1 text-[10px] text-slate-300 md:rounded-t-3xl md:px-3.5 md:py-1.5">
           <span className="font-medium text-slate-200">{legendTitle}</span>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5">
@@ -498,9 +715,53 @@ export default function WeatherSheet({
 
               {/* Tira horizontal de próximas horas (4 visibles + scroll horizontal estilizado) */}
               <div className="mt-1.5 md:mt-3">
-                <p className="mb-1.5 hidden text-[11px] font-medium text-slate-400 md:block">
-                  Próximas horas (desliza para ver más):
-                </p>
+                <div className="mb-1 flex items-center justify-between gap-2 md:mb-1.5">
+                  <p className="text-[10px] font-medium text-slate-400 md:text-[11px]">
+                    Próximas horas
+                    <span className="hidden md:inline"> (desliza para ver más):</span>
+                  </p>
+
+                  {/* Botón discreto ⓘ en la esquina opuesta: hover (PC) o click (PC/móvil) muestra gráfica 3 km vs 27 km */}
+                  <div
+                    ref={compareRef}
+                    className="relative"
+                    onMouseEnter={() => setCompareHover(true)}
+                    onMouseLeave={() => setCompareHover(false)}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setComparePinned((v) => !v)}
+                      aria-expanded={showCompare}
+                      aria-label="Ver gráfica comparativa 3 km vs 27 km"
+                      title="Comparar ApuCast 3 km vs. GFS 27 km"
+                      className={`flex h-5 w-5 items-center justify-center rounded-full border transition ${
+                        showCompare
+                          ? "border-cyan-400/70 bg-cyan-500/20 text-cyan-200"
+                          : "border-slate-700/80 bg-slate-900/80 text-slate-400 hover:border-cyan-500/50 hover:text-cyan-200"
+                      }`}
+                    >
+                      <Info className="h-3 w-3" aria-hidden="true" />
+                    </button>
+
+                    {showCompare && (
+                      <div className="absolute right-0 bottom-full z-40 pb-2">
+                        <CompareChartCard
+                          hourly={point.hourly}
+                          hourIndex={hourIndex}
+                          locationName={point.nearest_landmark}
+                          onClose={
+                            comparePinned
+                              ? () => {
+                                  setComparePinned(false);
+                                  setCompareHover(false);
+                                }
+                              : undefined
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
                 <div className="apu-scroll flex snap-x snap-mandatory gap-1.5 overflow-x-auto pb-1.5 md:gap-2 md:pb-2">
                   {point.hourly.slice(0, 24).map((h) => {
                     const active = h.hour_index === hourIndex;
